@@ -119,7 +119,7 @@ object Store {
 
     @Synchronized
     fun disconnect(c: Context) {
-        prefs(c).edit(commit = true) { listOf("link", "stand", "nr", "error", "nnr").forEach(::remove) }
+        prefs(c).edit(commit = true) { listOf("link", "stand", "nr", "error", "nnr", "ops", "neu", "summe", "geschaut").forEach(::remove) }
         Notes.save(c, "[]")
         refresh(c)
     }

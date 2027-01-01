@@ -123,6 +123,47 @@ class HandyTest {
         assertTrue(Store.unsent(c).size == 1 && Store.model.value.stand == null && Store.nr(c) == 0L)
     }
 
+    @Test fun disconnect_wipes_relay_and_clears_local_state() {
+        androidx.work.testing.WorkManagerTestInitHelper.initializeTestWorkManager(c)
+        var gotMethod = ""
+        var gotPath = ""
+        var gotAuth = ""
+        val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/v1/all") { ex ->
+            gotMethod = ex.requestMethod
+            gotPath = ex.requestURI.path
+            gotAuth = ex.requestHeaders.getFirst("Authorization") ?: ""
+            val body = """{"ok":true}""".toByteArray()
+            ex.sendResponseHeaders(200, body.size.toLong())
+            ex.responseBody.use { it.write(body) }
+        }
+        server.start()
+        try {
+            val local = Link("http://127.0.0.1:${server.address.port}", ByteArray(32) { 7 })
+            Store.connect(c, local)
+            Store.stand(c, 5, stand())
+            send(Ops.log("Offener Eintrag", null))
+            Store.prefs(c).edit().putInt("neu", 99).commit()
+            Store.refresh(c)
+            assertTrue(Store.model.value.linked && Store.model.value.waiting == 1 && Store.model.value.update == 99)
+
+            assertTrue(Sync.disconnect(c, wipeRelay = true))
+            assertEquals("DELETE", gotMethod)
+            assertEquals("/v1/all", gotPath)
+            assertEquals("Bearer ${local.token}", gotAuth)
+            val m = Store.model.value
+            assertTrue(!m.linked && m.waiting == 0 && m.stand == null && m.update == null && Store.nr(c) == 0L && Notes.all.value.isEmpty())
+        } finally {
+            server.stop(0)
+        }
+        // Offline: Trennen räumt lokal trotzdem sauber auf
+        val offline = Link("http://127.0.0.1:${server.address.port}", ByteArray(32) { 7 })
+        Store.connect(c, offline)
+        send(Ops.log("Offline Eintrag", null))
+        assertTrue(!Sync.disconnect(c, wipeRelay = true))
+        assertTrue(!Store.model.value.linked && Store.model.value.waiting == 0)
+    }
+
     @Test fun everything_can_be_taken_back_for_a_moment() {
         Store.connect(c, seven)
         Store.stand(c, 1, stand())

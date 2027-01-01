@@ -66,7 +66,7 @@ class MainActivity : ComponentActivity() {
             undo = { Store.undo(this, it).also { Sync.changed(this) } },
             drop = { id -> lifecycleScope.launch(Dispatchers.IO) { Sync.drop(applicationContext, id) } },
             connect = { t -> Link.parse(t)?.also { ask = it } != null },
-            disconnect = { Store.disconnect(this); Sync.changed(this) },
+            disconnect = { lifecycleScope.launch(Dispatchers.IO) { Sync.disconnect(applicationContext, wipeRelay = true) } },
             set = ::change,
             clock = { Store.clock(this, it); clockChanged() },
             stop = { Store.stop(this).let { id -> clockChanged(); if (id == null) say("Unter einer Minute, nicht geloggt.") else { say("Geloggt"); soon() }; id != null } },
