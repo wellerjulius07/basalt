@@ -1,7 +1,7 @@
 //! Schnellnotiz: ein kleines Feld über allem, Enter schreibt in die heutige Tagesnotiz.
 use crate::theme::{self, Pal};
 use crate::logs::{self, KINDS};
-use crate::{Cfg, config_home, icon, read_settings, vault::Vault, win};
+use crate::{Cfg, config_home, icon, read_settings, vault::Vault, wgpu_options, win};
 use eframe::egui::{self, Frame, Id, Key, Margin, Stroke, TextEdit, ViewportCommand, vec2};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -63,7 +63,7 @@ pub fn run() -> eframe::Result {
     let vp = egui::ViewportBuilder::default().with_title("Basalt Schnellnotiz").with_inner_size([600.0, 92.0]).with_decorations(false).with_resizable(false).with_always_on_top().with_taskbar(false).with_icon(icon());
     eframe::run_native(
         "Basalt Schnellnotiz",
-        eframe::NativeOptions { viewport: vp, centered: true, ..Default::default() },
+        eframe::NativeOptions { viewport: vp, centered: true, wgpu_options: wgpu_options(), ..Default::default() },
         Box::new(move |cc| {
             theme::install_fonts(&cc.egui_ctx);
             let pal = Pal::new(cfg.dark, cfg.accent);

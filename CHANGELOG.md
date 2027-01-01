@@ -2,6 +2,11 @@
 
 All notable changes to Basalt will be documented in this file.
 
+## [0.1.2] - 2027-01-01
+
+### Fixed
+- **Desktop (`app/`):** Exclude legacy OpenGL (`Backends::GL`) from default `wgpu` backend probing on Windows (using `Backends::PRIMARY` unless `WGPU_BACKEND` is set), preventing startup `0xc0000005` crashes in AMD's OpenGL driver (`atio6axx.dll`) on hybrid AMD/NVIDIA systems.
+
 ## [0.1.1] - 2027-01-01
 
 ### Added
