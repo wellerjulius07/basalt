@@ -78,6 +78,23 @@ object Sync {
         Store.update(c) { it.getString("id") != id }
     }
 
+    /** Trennt das Handy vom PC: leert optional die Zwischenstation (DELETE /v1/all), stoppt Hintergrundjobs und löscht lokale Daten. */
+    @Synchronized
+    fun disconnect(c: Context, wipeRelay: Boolean = true): Boolean {
+        val l = Store.link(c)
+        val wiped = if (wipeRelay && l != null) {
+            try { l.call("DELETE", "/v1/all"); true } catch (_: IOException) { false }
+        } else true
+        runCatching {
+            val wm = WorkManager.getInstance(c)
+            wm.cancelUniqueWork("senden")
+            wm.cancelUniqueWork("abgleich")
+        }
+        Store.disconnect(c)
+        changed(c)
+        return wiped
+    }
+
     private val net = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
 }
 
