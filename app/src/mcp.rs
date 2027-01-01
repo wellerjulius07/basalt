@@ -26,6 +26,7 @@ fn tools() -> Value {
         t("suchen", "Sucht in allen Notizen und liefert kurze Fundstellen. Versteht Basalts Suchsprache: \"Phrase\", OR, -ohne, tag:#x, path:, [status:aktiv].", json!({"anfrage": s("Suchbegriffe"), "bereich": s("nur dieser Lebensbereich"), "anzahl": n("höchstens so viele Treffer, Standard 8")}), &["anfrage"], true),
         t("lesen", "Liest eine Notiz über Titel oder Pfad, auf Wunsch nur einen Abschnitt.", json!({"notiz": s("Titel oder Pfad"), "abschnitt": s("nur diese Überschrift"), "ab": n("ab diesem Zeichen weiterlesen")}), &["notiz"], true),
         t("aufgaben", "Offene Aufgaben nach Bereich.", json!({"bereich": s("nur dieser Lebensbereich"), "anzahl": n("höchstens so viele, Standard 40")}), &[], true),
+        t("tags", "Listet alle Schlagwörter der Sammlung mit Anzahl der Notizen auf.", json!({"prefix": s("optional: nur Schlagwörter mit diesem Präfix, z. B. projekt")}), &[], true),
         t("logs", "Was der Nutzer geloggt hat: Training, Kajak, Gewicht, Content, Lernen, Ideen, Notizen.", json!({"tage": n("so viele Tage zurück, Standard 14"), "art": s(&format!("nur eine Art: {kinds}"))}), &[], true),
         t("loggen", "Schreibt eine Zeile ins Tageslog. Die Art wird erkannt, wenn sie fehlt.", json!({"text": s("zum Beispiel: Legday 60 min"), "art": s(&format!("eine von: {kinds}")), "erstellt": s("nur zum Nachtragen, etwa vom Handy: Zeitpunkt nach ISO 8601, unverändert wie geliefert. Basalt rechnet ihn in deutsche Zeit um und trägt nichts doppelt ein.")}), &["text"], false),
         t("neue_notiz", "Legt eine neue Notiz an. Überschreibt nie etwas.", json!({"titel": s("Titel"), "text": s("Inhalt in Markdown, Verknüpfungen als [[Titel]]"), "bereich": s("Lebensbereich, zum Beispiel Kanu & Verein"), "ordner": s("Standard ist die Inbox"), "typ": s("wissen, projekt, person, ressource …")}), &["titel", "text"], false),
@@ -65,7 +66,7 @@ impl Server {
         let root = dir(&all["cortex"]["ordner"]).or_else(|| dir(&all["last"])).ok_or("Basalt kennt noch keinen Notizordner. Öffne es einmal normal.")?;
         self.cfg = Cfg::read(&all);
         self.cfg.places(&all, &root);
-        self.dates = all["cortex"]["termine"].as_str().map(PathBuf::from);
+        self.dates = Some(all["cortex"]["termine"].as_str().map(PathBuf::from).unwrap_or_else(|| self.home.join("termine.json")));
         if self.v.root != root {
             self.v = Vault::open(root, None);
         } else {
@@ -114,6 +115,7 @@ impl Server {
                 let area = self.wanted(a)?;
                 Ok(self.tasks(area, n("anzahl", 40, 300)))
             }
+            "tags" => Ok(self.list_tags(s("prefix"))),
             "logs" => {
                 let k = match s("art") {
                     "" => None,
@@ -134,7 +136,10 @@ impl Server {
             "aendern" => self.change(json!({"op": "aendern", "notiz": s("notiz"), "alt": a["alt"], "neu": a["neu"]})),
             "abhaken" => self.change(json!({"op": "abhaken", "notiz": s("notiz"), "aufgabe": s("aufgabe")})),
             "termine_setzen" => {
-                let f = self.dates.clone().ok_or("In den Einstellungen fehlt der Ort für die Termine.")?;
+                let f = self.dates.clone().unwrap_or_else(|| self.home.join("termine.json"));
+                if let Some(dir) = f.parent() {
+                    let _ = std::fs::create_dir_all(dir);
+                }
                 logs::set_dates(&f, &a["termine"], Local::now().naive_local()).map(|n| format!("{n} Termine stehen auf der Heute-Seite."))
             }
             "zeigen" => {
@@ -242,7 +247,13 @@ impl Server {
         let mut body = &n.text[n.meta.body..];
         if !part.is_empty() {
             let w = part.trim_start_matches('#').trim().to_lowercase();
-            let h = n.meta.heads.iter().position(|h| h.1.to_lowercase().contains(&w)).ok_or_else(|| format!("Kein Abschnitt „{part}“. Es gibt: {}", n.meta.heads.iter().map(|h| h.1.as_str()).collect::<Vec<_>>().join(", ")))?;
+            let h = n
+                .meta
+                .heads
+                .iter()
+                .position(|h| h.1.to_lowercase() == w)
+                .or_else(|| n.meta.heads.iter().position(|h| h.1.to_lowercase().contains(&w)))
+                .ok_or_else(|| format!("Kein Abschnitt „{part}“. Es gibt: {}", n.meta.heads.iter().map(|h| h.1.as_str()).collect::<Vec<_>>().join(", ")))?;
             let end = n.meta.heads[h + 1..].iter().find(|x| x.0 <= n.meta.heads[h].0).map_or(n.text.len(), |x| x.2);
             body = &n.text[n.meta.heads[h].2..end];
         }
@@ -290,6 +301,28 @@ impl Server {
             }
         }
         format!("{total} offene Aufgaben{}\n{o}", if total > limit { format!(", gezeigt {limit}") } else { String::new() })
+    }
+
+    fn list_tags(&self, prefix: &str) -> String {
+        let pre = prefix.trim().trim_start_matches('#').to_lowercase();
+        let mut rows: Vec<(String, usize)> = self
+            .v
+            .tags()
+            .into_iter()
+            .filter(|(t, _)| pre.is_empty() || *t == pre || t.strip_prefix(pre.as_str()).is_some_and(|r| r.starts_with('/')))
+            .collect();
+        if rows.is_empty() {
+            return if pre.is_empty() { "Keine Schlagwörter gefunden.".into() } else { format!("Keine Schlagwörter mit Präfix „#{pre}“.") };
+        }
+        rows.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        let mut o = format!("{} Schlagwörter\n", rows.len());
+        for (t, n) in rows.iter().take(100) {
+            let _ = writeln!(o, "- #{t}: {n}");
+        }
+        if rows.len() > 100 {
+            let _ = writeln!(o, "… und {} weitere", rows.len() - 100);
+        }
+        o
     }
 
     /// Eine Nachricht; `None` heißt: darauf gibt es keine Antwort
@@ -395,6 +428,45 @@ mod tests {
         let (t, _) = call("ueberblick", json!({}));
         assert!(t.contains("10:00 Zahnarzt") && t.contains("- Kanu: ") && t.contains("2h gepaddelt"), "{t}");
         assert!(call("loeschen", json!({})).1);
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn mcp_tags_exact_heading_and_default_dates() {
+        let d = std::env::temp_dir().join(format!("basalt-test-mcp-extra-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let (home, root) = (d.join("home"), d.join("Notizen"));
+        std::fs::create_dir_all(&home).unwrap();
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(root.join("Plan.md"), "# Plan\n## Offene Aufgaben\nAlt\n## Aufgaben\nGenau hier\n#projekt/alpha #idee\n").unwrap();
+        std::fs::write(root.join("Zwei.md"), "# Zwei\n#projekt/beta #idee\n").unwrap();
+        // Keine `cortex.termine`-Angabe: Standardpfad `<home>/termine.json` muss greifen
+        std::fs::write(home.join("settings.json"), json!({"last": root}).to_string()).unwrap();
+
+        let mut s = Server::new(home.clone());
+        let mut call = |n: &str, a: Value| {
+            let r = s.answer(&json!({"id": 1, "method": "tools/call", "params": {"name": n, "arguments": a}})).unwrap()["result"].clone();
+            (r["content"][0]["text"].as_str().unwrap().to_string(), r["isError"].as_bool().unwrap())
+        };
+
+        let (all_tags, bad) = call("tags", json!({}));
+        assert!(!bad && all_tags.contains("#idee: 2") && all_tags.contains("#projekt: 2") && all_tags.contains("#projekt/alpha: 1"), "{all_tags}");
+        let (proj_tags, bad) = call("tags", json!({"prefix": "#projekt"}));
+        assert!(!bad && proj_tags.contains("#projekt/alpha: 1") && !proj_tags.contains("#idee"), "{proj_tags}");
+        assert!(call("tags", json!({"prefix": "gibtsnicht"})).0.contains("Keine Schlagwörter"));
+
+        // Exakter Überschriften-Treffer gewinnt vor früherem Teil-Treffer
+        let (exact, bad) = call("lesen", json!({"notiz": "Plan", "abschnitt": "Aufgaben"}));
+        assert!(!bad && exact.contains("Genau hier") && !exact.contains("Alt"), "{exact}");
+        let (partial, bad) = call("lesen", json!({"notiz": "Plan", "abschnitt": "Offene"}));
+        assert!(!bad && partial.contains("Alt") && !partial.contains("Genau hier"), "{partial}");
+
+        // termine_setzen funktioniert ohne `cortex.termine`
+        let today = Local::now().format("%Y-%m-%d").to_string();
+        let (res, bad) = call("termine_setzen", json!({"termine": [{"tag": today, "zeit": "14:00", "text": "Review"}]}));
+        assert!(!bad && res.starts_with("1 Termine"), "{res}");
+        assert!(home.join("termine.json").exists());
+        assert!(call("ueberblick", json!({})).0.contains("14:00 Review"));
         let _ = std::fs::remove_dir_all(d);
     }
 }
