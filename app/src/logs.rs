@@ -23,10 +23,10 @@ pub const TASK: usize = 6;
 pub const NOTE: usize = 7;
 pub const KINDS: [Kind; 8] = [
     Kind { id: "training", name: "Training", icon: ico::BARBELL, words: &["gym", "training", "trainiert", "oberkörper", "legday", "beine", "lauf", "run", "laufen", "gelaufen", "joggen", "krafttraining", "bankdrücken", "kniebeugen", "schwimmen", "geschwommen"] },
-    Kind { id: "kajak", name: "Kajak", icon: ico::WAVES, words: &["kajak", "paddeln", "gepaddelt", "wildwasser", "kanupolo", "ahr", "hüningen", "eiskanal", "rolle", "ww3", "ww4", "ww5"] },
+    Kind { id: "kajak", name: "Kajak", icon: ico::WAVES, words: &["kajak", "paddeln", "gepaddelt", "wildwasser", "kanupolo", "fluss", "rolle", "ww3", "ww4", "ww5"] },
     Kind { id: "gewicht", name: "Gewicht", icon: ico::SCALES, words: &["gewicht", "gewogen", "waage"] },
     Kind { id: "content", name: "Content", icon: ico::FILM_SLATE, words: &["content", "edit", "edits", "geschnitten", "schnitt", "gepostet", "posten", "video", "videos", "reel", "short", "shorts", "tiktok", "instagram", "youtube", "davinci", "resolve", "gefilmt", "gedreht", "footage", "shooting"] },
-    Kind { id: "lernen", name: "Lernen", icon: ico::GRADUATION_CAP, words: &["gelernt", "lernen", "fom", "vorlesung", "mathe", "java", "programmierung", "wirtschaftsinformatik", "klausur", "seminararbeit", "projektarbeit", "karteikarten"] },
+    Kind { id: "lernen", name: "Lernen", icon: ico::GRADUATION_CAP, words: &["gelernt", "lernen", "studium", "vorlesung", "mathe", "java", "programmierung", "wirtschaftsinformatik", "klausur", "seminararbeit", "projektarbeit", "karteikarten"] },
     Kind { id: "idee", name: "Idee", icon: ico::LIGHTBULB, words: &["idee"] },
     Kind { id: "aufgabe", name: "Aufgabe", icon: ico::CHECK_SQUARE, words: &["todo", "aufgabe"] },
     Kind { id: "notiz", name: "Notiz", icon: ico::NOTE_PENCIL, words: &["check"] },
@@ -763,9 +763,9 @@ mod tests {
         for (t, k) in [
             ("72,8 kg", "gewicht"), ("72.4kg morgens", "gewicht"), ("Gewicht heute 73 kg", "gewicht"),
             ("Bankdrücken 80 kg 3x5", "training"), ("80 kg Bankdrücken geschafft heute", "training"),
-            ("Legday 60 min", "training"), ("🏃 Long Run (Zone 2)", "training"), ("Wöchentlicher Check-in: Training & Studium", "notiz"), ("Konzepte der Programmierung", "lernen"), ("2h auf der Ahr gepaddelt", "kajak"), ("Edit für jw shoots geschnitten", "content"),
+            ("Legday 60 min", "training"), ("🏃 Long Run (Zone 2)", "training"), ("Wöchentlicher Check-in: Training & Studium", "notiz"), ("Konzepte der Programmierung", "lernen"), ("2h auf dem Fluss gepaddelt", "kajak"), ("Edit für den Kanal geschnitten", "content"),
             ("Mathe gelernt 45 min", "lernen"), ("Idee: Edit nur mit Rücklichtern", "idee"), ("todo Reifen bestellen", "aufgabe"),
-            ("! Mail an FOM", "aufgabe"), ("Gewicht", "gewicht"), ("Gewicht 72,8", "gewicht"), ("Gewicht halten fällt schwer", "notiz"), ("Mit Justus telefoniert", "notiz"), ("", "notiz"), ("Jahr geplant", "notiz"),
+            ("! Mail an Uni", "aufgabe"), ("Gewicht", "gewicht"), ("Gewicht 72,8", "gewicht"), ("Gewicht halten fällt schwer", "notiz"), ("Mit Alex telefoniert", "notiz"), ("", "notiz"), ("Jahr geplant", "notiz"),
         ] {
             assert_eq!(KINDS[detect(t)].id, k, "{t}");
         }
@@ -904,7 +904,7 @@ mod tests {
 
     #[test]
     fn routines_toggle_and_count() {
-        let mut v = vault("routinen", &[("Routinen.md", "# Routinen\nText\n- Mo Do 17:00 Gym: Oberkörper #training\n- täglich 15:00 JuUnchained posten #content\n- täglich 20:00 JuUnchained posten #content\n- Mi, So 18:00 JW Shoots: Edit posten\n- Kein Tag\n- wochenende Wochen-Check-in #notiz")]);
+        let mut v = vault("routinen", &[("Routinen.md", "# Routinen\nText\n- Mo Do 17:00 Gym: Oberkörper #training\n- täglich 15:00 Clip posten #content\n- täglich 20:00 Clip posten #content\n- Mi, So 18:00 Studio: Edit posten\n- Kein Tag\n- wochenende Wochen-Check-in #notiz")]);
         let cfg = Cfg::default();
         let r = routines(&v);
         assert_eq!(r.len(), 5);
@@ -913,7 +913,7 @@ mod tests {
         toggle(&mut v, &cfg, &r[1], now).unwrap();
         let t = Today::build(&v, &cfg, None, now.date());
         let list: Vec<_> = t.now.iter().map(|i| (i.text.as_str(), i.done)).collect();
-        assert_eq!(list, [("JuUnchained posten", true), ("Gym: Oberkörper", false), ("JuUnchained posten", false)]);
+        assert_eq!(list, [("Clip posten", true), ("Gym: Oberkörper", false), ("Clip posten", false)]);
         toggle(&mut v, &cfg, &r[1], now).unwrap();
         assert!(!Today::build(&v, &cfg, None, now.date()).now[0].done);
         let _ = std::fs::remove_dir_all(&v.root);
@@ -929,7 +929,7 @@ mod tests {
                 ("Steuer.md", "---\nfaellig: 2027-01-05\n---\n"),
                 ("06 Archiv/Alt.md", "- [ ] So 03.01. Altes"),
                 ("Gewichtsziel 78 kg.md", ""),
-                ("Wochenrhythmus.md", "| Tag | Arbeit | Training |\n|---|---|---|\n| Fr | FOM | – |\n| Sa | – | Lauf |"),
+                ("Wochenrhythmus.md", "| Tag | Arbeit | Training |\n|---|---|---|\n| Fr | Uni | – |\n| Sa | – | Lauf |"),
             ],
         );
         let f = v.root.join("termine.json");
@@ -951,7 +951,7 @@ mod tests {
         assert_eq!(t.now.iter().map(|i| i.text.as_str()).collect::<Vec<_>>(), ["Ferrari 360", "Neujahr", "Zahnarzt"]);
         assert_eq!(t.next.iter().map(|i| (i.day, i.text.as_str())).collect::<Vec<_>>(), [(day("2027-01-03"), "Köln schneiden"), (day("2027-01-03"), "Skyline R34 (Nr. 8)"), (day("2027-01-05"), "Steuer")]);
         assert_eq!(t.limits.iter().map(|l| l.1.as_str()).collect::<Vec<_>>(), ["Steuer", "Mathe: Abschlussklausur", "Java-Projektarbeit, Abgabe"]);
-        assert_eq!((t.goal, t.rhythm, t.synced.as_deref()), (Some(78.0), vec!["FOM".to_string()], Some("2027-01-01T06:00")));
+        assert_eq!((t.goal, t.rhythm, t.synced.as_deref()), (Some(78.0), vec!["Uni".to_string()], Some("2027-01-01T06:00")));
         let _ = std::fs::remove_dir_all(&v.root);
     }
 

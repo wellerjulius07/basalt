@@ -168,7 +168,7 @@ pub struct Link {
 }
 impl Link {
     fn new(base: &str, master: [u8; 32]) -> Res<Link> {
-        Ok(Link { base: base.trim_end_matches('/').into(), token: b64(&hash(Some(&master), b"basalt zugang")?), key: hash(Some(&master), b"basalt inhalt")?, master, skip: ["telekom", "bnetza", "ftk"].map(String::from).to_vec(), areas: vec![] })
+        Ok(Link { base: base.trim_end_matches('/').into(), token: b64(&hash(Some(&master), b"basalt zugang")?), key: hash(Some(&master), b"basalt inhalt")?, master, skip: vec![], areas: vec![] })
     }
     /// `None`: noch nicht eingerichtet
     pub fn load(home: &Path) -> Option<Link> {
@@ -182,7 +182,11 @@ impl Link {
         l.areas.sort();
         Some(l)
     }
-    /// Was nie hinausgeht, für die Einstellungen: „telekom, bnetza oder ftk“
+    /// Ob Filterwörter gesetzt sind, die nie ans Handy gehen
+    pub fn has_skip(&self) -> bool {
+        !self.skip.is_empty()
+    }
+    /// Was nie hinausgeht, für die Einstellungen
     pub fn words(&self) -> String {
         match &self.skip[..] {
             [] => "nichts davon".into(),
@@ -621,7 +625,7 @@ mod tests {
         std::fs::write(notes.join("Routinen.md"), "- täglich 17:00 Gym: Legday #training").unwrap();
         std::fs::write(home.join("settings.json"), json!({"last": notes}).to_string()).unwrap();
         let base = std::env::var("BASALT_RELAY").unwrap();
-        write(&home.join("handy.json"), &json!({"schluessel": b64(&[7; 32]), "adresse": base})).unwrap();
+        write(&home.join("handy.json"), &json!({"schluessel": b64(&[7; 32]), "adresse": base, "ohne": ["privat", "vertraulich"]})).unwrap();
         let l = Link::load(&home).unwrap();
         let mut a = Agent::new(home.clone());
         let now = Local::now();
@@ -640,20 +644,20 @@ mod tests {
         assert!(s["posten"].as_array().unwrap().len() == 8 && s["posten"][0]["fertig"] == true && s["posten"][1]["fertig"] == false, "{s}");
         assert_eq!(s["gewicht"], json!([[today, 72.8]]));
         std::fs::write(notes.join("Plan.md"), "- [ ] Reifen holen\n").unwrap();
-        std::fs::create_dir_all(notes.join("Telekom")).unwrap();
-        std::fs::write(notes.join("Telekom/Geheim.md"), format!("- [ ] bleibt am PC\n- [ ] Bis {}: geheim heute\n- Abgabe {} geheim\n", now.format("%-d.%-m."), (now + Duration::days(9)).format("%d.%m.%Y"))).unwrap();
-        std::fs::write(notes.join("Uni.md"), format!("- Abgabe Bericht {}\n- Telekom-Abgabe {}\n", (now + Duration::days(9)).format("%d.%m.%Y"), (now + Duration::days(8)).format("%d.%m.%Y"))).unwrap();
+        std::fs::create_dir_all(notes.join("Privat")).unwrap();
+        std::fs::write(notes.join("Privat/Geheim.md"), format!("- [ ] bleibt am PC\n- [ ] Bis {}: geheim heute\n- Abgabe {} geheim\n", now.format("%-d.%-m."), (now + Duration::days(9)).format("%d.%m.%Y"))).unwrap();
+        std::fs::write(notes.join("Uni.md"), format!("- Abgabe Bericht {}\n- Privat-Abgabe {}\n", (now + Duration::days(9)).format("%d.%m.%Y"), (now + Duration::days(8)).format("%d.%m.%Y"))).unwrap();
         push("e2e-5", json!({"op": "verschieben", "notiz": "Plan.md", "aufgabe": "Reifen holen", "auf": (now.date_naive() + Duration::days(3)).to_string()}));
         push("e2e-6", json!({"op": "bessern", "tag": today, "zeit": now.format("%H:%M").to_string(), "text": "72,8 kg", "art": "gewicht", "neu": {"text": "72,9 kg"}}));
         a.tick(&l).unwrap();
         let s = look();
         assert!(s["aufgaben"].as_array().unwrap().len() == 1 && s["aufgaben"][0]["kurz"] == "Reifen holen" && s["routinen"][0]["tage"] == json!(vec![true; 7]) && s["gewicht"][0][1] == 72.9, "{s}");
         assert!(s["notizen"].is_null());
-        assert!(!s.to_string().contains("geheim") && !s.to_string().contains("Telekom") && s["fristen"].as_array().unwrap().len() == 1, "{s}");
+        assert!(!s.to_string().contains("geheim") && !s.to_string().contains("Privat") && s["fristen"].as_array().unwrap().len() == 1, "{s}");
         // Notizen erst nach Freigabe, ohne Vertrauliches; nach dem Abschalten ist die Station wieder leer
         std::fs::write(notes.join("Boot.md"), "---\nbereich: \"[[Kanu]]\"\n---\n# Boot\nText").unwrap();
         std::fs::write(notes.join("Kanu.md"), "---\ntyp: bereich\n---\n# Kanu\n").unwrap();
-        std::fs::write(notes.join("Chef.md"), "---\nbereich: \"[[Kanu]]\"\n---\nTelekom intern").unwrap();
+        std::fs::write(notes.join("Chef.md"), "---\nbereich: \"[[Kanu]]\"\n---\nPrivat intern").unwrap();
         share(&home, "Kanu", true).unwrap();
         let on = Link::load(&home).unwrap();
         a.tick(&on).unwrap();
@@ -689,7 +693,7 @@ mod tests {
             let t = std::time::Instant::now();
             s.fresh().unwrap();
             let a = t.elapsed();
-            let n = state(&s, Local::now().date_naive(), &["telekom".into()]).to_string().len();
+            let n = state(&s, Local::now().date_naive(), &["privat".into()]).to_string().len();
             println!("einlesen {a:?}, zusammen {:?}, {n} Bytes", t.elapsed());
         }
         let _ = std::fs::remove_dir_all(&d);

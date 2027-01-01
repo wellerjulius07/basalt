@@ -1,8 +1,18 @@
+import java.util.Properties
+
 buildscript { dependencies { classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.5.0") } }
 plugins {
     id("com.android.application") version "9.5.3"
     id("org.jetbrains.kotlin.plugin.compose") version "2.5.0"
 }
+
+val keystoreProps = Properties().apply {
+    val f = rootProject.file("keystore.properties")
+    if (f.isFile) f.inputStream().use(::load)
+}
+fun signingValue(prop: String, env: String): String? =
+    keystoreProps.getProperty(prop)?.takeIf { it.isNotBlank() }
+        ?: System.getenv(env)?.takeIf { it.isNotBlank() }
 
 android {
     namespace = "de.basalt.handy"
@@ -14,10 +24,27 @@ android {
         versionCode = 4
         versionName = "2.2"
     }
-    // Die App geht nur auf das eigene Handy, der Schlüssel aus ~/.android genügt. Nicht verlieren: ohne ihn geht kein Update drüber.
-    buildTypes { release { signingConfig = signingConfigs.getByName("debug") } }
+    signingConfigs {
+        val storePath = signingValue("storeFile", "BASALT_KEYSTORE_PATH")
+        val storePass = signingValue("storePassword", "BASALT_KEYSTORE_PASSWORD")
+        val alias = signingValue("keyAlias", "BASALT_KEY_ALIAS")
+        val keyPass = signingValue("keyPassword", "BASALT_KEY_PASSWORD")
+        if (storePath != null && storePass != null && alias != null && keyPass != null) {
+            create("release") {
+                storeFile = file(storePath)
+                storePassword = storePass
+                keyAlias = alias
+                keyPassword = keyPass
+            }
+        }
+    }
+    buildTypes {
+        release {
+            signingConfigs.findByName("release")?.let { signingConfig = it }
+        }
+    }
     buildFeatures { compose = true; buildConfig = true }
-    // gepackt statt schnellster Start: Cloudflare nimmt höchstens 25 MB je Datei
+    // Keep DEX compressed so the APK stays below Cloudflare Workers' 25 MB static asset limit.
     packaging { dex { useLegacyPackaging = true } }
     testOptions { unitTests { isIncludeAndroidResources = true; all { it.maxHeapSize = "3g"; it.systemProperty("robolectric.graphicsMode", "NATIVE") } } }
 }

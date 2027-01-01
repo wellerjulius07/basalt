@@ -2,6 +2,12 @@
 name = "basalt"
 version = "0.1.0"
 edition = "2024"
+description = "Local-first Markdown notes, 3D Cosmos graph, daily log, MCP server, and E2E encrypted Android sync"
+license = "Apache-2.0"
+repository = "https://github.com/wellerjulius07/basalt"
+readme = "../README.md"
+keywords = ["notes", "markdown", "obsidian", "mcp", "egui"]
+categories = ["gui", "text-editors"]
 
 [dependencies]
 chrono = { version = "0.4.46", default-features = false, features = ["clock", "std"] }
