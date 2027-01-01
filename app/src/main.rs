@@ -1529,6 +1529,18 @@ fn icon() -> egui::IconData {
     eframe::icon_data::from_png_bytes(include_bytes!("../assets/basalt.png")).expect("assets/basalt.png ist ein gültiges PNG")
 }
 
+/// Bevorzugt native Backends (Vulkan/DX12/Metal) und überspringt OpenGL (WGL/atio6axx.dll),
+/// weil der AMD-OpenGL-Treiber auf Hybrid-Systemen beim Start abstürzen kann. `WGPU_BACKEND` bleibt wirksam.
+pub(crate) fn wgpu_options() -> eframe::egui_wgpu::WgpuConfiguration {
+    use eframe::egui_wgpu::{WgpuConfiguration, WgpuSetup, WgpuSetupCreateNew};
+    use eframe::wgpu::Backends;
+    let mut cfg = WgpuConfiguration::default();
+    if let WgpuSetup::CreateNew(WgpuSetupCreateNew { instance_descriptor, .. }) = &mut cfg.wgpu_setup {
+        instance_descriptor.backends = Backends::from_env().unwrap_or(Backends::PRIMARY);
+    }
+    cfg
+}
+
 fn main() -> eframe::Result {
     let raw: Vec<String> = std::env::args().skip(1).collect();
     let a = args(&raw);
@@ -1571,7 +1583,7 @@ fn main() -> eframe::Result {
             vp = vp.with_window_level(egui::WindowLevel::AlwaysOnBottom);
         }
     }
-    eframe::run_native("Basalt", eframe::NativeOptions { viewport: vp, ..Default::default() }, Box::new(|cc| {
+    eframe::run_native("Basalt", eframe::NativeOptions { viewport: vp, wgpu_options: wgpu_options(), ..Default::default() }, Box::new(|cc| {
         let mut app = App::new(cc, a);
         // der Tag beginnt auf der Heute-Seite
         app.cos.page = cosmos::Page::Today;
@@ -1652,6 +1664,18 @@ mod tests {
     #[test]
     fn icon_loads() {
         assert_eq!(icon().width, 256);
+    }
+    #[test]
+    fn wgpu_options_uses_primary_backends() {
+        if std::env::var_os("WGPU_BACKEND").is_none() {
+            let cfg = wgpu_options();
+            if let eframe::egui_wgpu::WgpuSetup::CreateNew(setup) = cfg.wgpu_setup {
+                assert_eq!(setup.instance_descriptor.backends, eframe::wgpu::Backends::PRIMARY);
+                assert!(!setup.instance_descriptor.backends.contains(eframe::wgpu::Backends::GL));
+            } else {
+                panic!("expected WgpuSetup::CreateNew");
+            }
+        }
     }
     #[test]
     fn dates_and_templates() {
