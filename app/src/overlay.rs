@@ -427,7 +427,7 @@ impl App {
         if let Some(raw) = save_skip {
             let words = sync::parse_skip(&raw);
             match sync::set_skip(&self.home, &words) {
-                Ok(()) => self.toast(if words.is_empty() { "Filterwörter geleert.".into() } else { "Filterwörter gespeichert.".into() }, false),
+                Ok(()) => self.toast(if words.is_empty() { "Filterwörter geleert." } else { "Filterwörter gespeichert." }, false),
                 Err(e) => self.toast(e, true),
             }
         }
