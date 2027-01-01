@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="raum">#05060B</color>
+    <color name="tafel">#0D1019</color>
+    <color name="text">#E9ECF5</color>
+    <color name="leise">#8D94AA</color>
+    <color name="glut">#FFB46B</color>
+    <color name="symbolgrund">#132023</color>
+    <string name="loggen">Loggen</string>
+    <string name="training">Training</string>
+    <string name="kajak">Kajak</string>
+    <string name="idee">Idee</string>
+    <string name="schnelltext">Training, Kajak, Gewicht oder Idee mit einem Tipp</string>
+    <string name="gewicht">Gewicht</string>
+    <string name="aufgabe">Neue Aufgabe</string>
+    <string name="stoppuhr">Stoppuhr</string>
+    <string name="widgettext">Dein Tag zum Abhaken</string>
+    <style name="Basalt" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/raum</item>
+        <item name="android:colorAccent">@color/glut</item>
+        <item name="android:windowSplashScreenBackground">@color/raum</item>
+    </style>
+    <style name="Basalt.Feld">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">true</item>
+        <item name="android:backgroundDimAmount">0.6</item>
+    </style>
+</resources>

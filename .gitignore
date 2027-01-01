@@ -1,0 +1,18 @@
+# Build outputs and local secrets
+/app/target/
+/app/shots/
+/handy/.gradle/
+/handy/build/
+/handy/local.properties
+/handy/keystore.properties
+/relay/node_modules/
+/relay/dist/
+/relay/.wrangler/
+/relay/public/basalt.apk
+/relay/public/basalt.json
+
+*.keystore
+*.jks
+*.log
+.DS_Store
+Thumbs.db

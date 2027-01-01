@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="loggen" android:icon="@drawable/stift" android:shortcutShortLabel="@string/loggen">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="de.basalt.handy" android:targetClass="de.basalt.handy.LogActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="gewicht" android:icon="@drawable/waage" android:shortcutShortLabel="@string/gewicht">
+        <intent android:action="gewicht" android:targetPackage="de.basalt.handy" android:targetClass="de.basalt.handy.LogActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="aufgabe" android:icon="@drawable/haken" android:shortcutShortLabel="@string/aufgabe">
+        <intent android:action="aufgabe" android:targetPackage="de.basalt.handy" android:targetClass="de.basalt.handy.LogActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="uhr" android:icon="@drawable/uhr" android:shortcutShortLabel="@string/stoppuhr">
+        <intent android:action="uhr" android:targetPackage="de.basalt.handy" android:targetClass="de.basalt.handy.LogActivity" />
+    </shortcut>
+</shortcuts>
