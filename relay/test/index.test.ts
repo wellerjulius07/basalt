@@ -139,4 +139,27 @@ describe("relay", () => {
 		expect((await call("GET", "/v1/state")).status).toBe(204);
 		expect((await call("GET", "/v1/notes")).status).toBe(204);
 	});
+	it("serves localized pairing page based on Accept-Language and ?lang override", async () => {
+		const enRes = await workerExports.default.fetch("https://x.test/", {
+			headers: { "Accept-Language": "en-US,en;q=0.9,de;q=0.5" },
+		});
+		expect(enRes.headers.get("Vary")).toBe("Accept-Language");
+		expect(enRes.headers.get("X-Content-Type-Options")).toBe("nosniff");
+		expect(enRes.headers.get("Content-Security-Policy")).toContain("default-src 'none'");
+		const enHtml = await enRes.text();
+		expect(enHtml).toContain('<html lang="en">');
+		expect(enHtml).toContain("1. Download app");
+
+		const deRes = await workerExports.default.fetch("https://x.test/", {
+			headers: { "Accept-Language": "de-DE,de;q=0.9,en;q=0.8" },
+		});
+		const deHtml = await deRes.text();
+		expect(deHtml).toContain('<html lang="de">');
+		expect(deHtml).toContain("1. App laden");
+
+		const overrideRes = await workerExports.default.fetch("https://x.test/?lang=de", {
+			headers: { "Accept-Language": "en-US,en;q=0.9" },
+		});
+		expect(await overrideRes.text()).toContain('<html lang="de">');
+	});
 });

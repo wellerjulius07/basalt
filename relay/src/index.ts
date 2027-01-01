@@ -196,7 +196,7 @@ export default {
 	async fetch(r: Request): Promise<Response> {
 		const u = new URL(r.url);
 		if (u.pathname === "/" && r.method === "GET") {
-			return page();
+			return page(r);
 		}
 		if (!u.pathname.startsWith("/v1/")) {
 			return bad("not found", 404);
