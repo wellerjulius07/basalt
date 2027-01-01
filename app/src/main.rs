@@ -30,7 +30,7 @@ use editor::{Cmd, Ed};
 use graph::Graph;
 use md::Link;
 use serde_json::{Value, json};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -304,10 +304,11 @@ pub struct Cfg {
     pub left_w: f32,
     pub right_w: f32,
     pub sort: usize,
+    pub log_keywords: BTreeMap<String, Vec<String>>,
 }
 impl Default for Cfg {
     fn default() -> Self {
-        Cfg { dark: true, accent: 0, size: 16.0, narrow: true, read: false, ask: true, layout: 0, daily_dir: "Tagebuch".into(), daily_fmt: "YYYY-MM-DD".into(), daily_tpl: "Vorlagen/Tagesnotiz".into(), tpl_dir: "Vorlagen".into(), left_w: 270.0, right_w: 300.0, sort: 0 }
+        Cfg { dark: true, accent: 0, size: 16.0, narrow: true, read: false, ask: true, layout: 0, daily_dir: "Tagebuch".into(), daily_fmt: "YYYY-MM-DD".into(), daily_tpl: "Vorlagen/Tagesnotiz".into(), tpl_dir: "Vorlagen".into(), left_w: 270.0, right_w: 300.0, sort: 0, log_keywords: BTreeMap::new() }
     }
 }
 
@@ -349,6 +350,7 @@ impl Cfg {
             left_w: f("left_w", d.left_w).clamp(200.0, 900.0),
             right_w: f("right_w", d.right_w).clamp(200.0, 900.0),
             sort: f("sort", 0.0) as usize % 6,
+            log_keywords: logs::parse_keywords(&c["log_keywords"]),
         }
     }
 }
@@ -683,7 +685,11 @@ impl App {
             self.all = json!({});
         }
         let c = &self.cfg;
-        self.all["app"] = json!({"dark": c.dark, "accent": c.accent, "size": c.size, "narrow": c.narrow, "read": c.read, "ask": c.ask, "layout": c.layout, "daily_dir": c.daily_dir, "daily_fmt": c.daily_fmt, "daily_tpl": c.daily_tpl, "tpl_dir": c.tpl_dir, "left_w": c.left_w, "right_w": c.right_w, "sort": c.sort});
+        let mut app = json!({"dark": c.dark, "accent": c.accent, "size": c.size, "narrow": c.narrow, "read": c.read, "ask": c.ask, "layout": c.layout, "daily_dir": c.daily_dir, "daily_fmt": c.daily_fmt, "daily_tpl": c.daily_tpl, "tpl_dir": c.tpl_dir, "left_w": c.left_w, "right_w": c.right_w, "sort": c.sort});
+        if !c.log_keywords.is_empty() {
+            app["log_keywords"] = json!(c.log_keywords);
+        }
+        self.all["app"] = app;
         let key = self.v.root.to_string_lossy().to_string();
         self.all["last"] = json!(key);
         let tabs: Vec<&str> = self.tabs.iter().filter_map(|t| if t.view == View::Graph { Some("*graph") } else { t.view.path() }).collect();
