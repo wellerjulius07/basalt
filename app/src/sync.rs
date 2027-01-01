@@ -186,6 +186,10 @@ impl Link {
     pub fn has_skip(&self) -> bool {
         !self.skip.is_empty()
     }
+    /// Die gesetzten Filterwörter in ihrer Reihenfolge
+    pub fn skip_words(&self) -> &[String] {
+        &self.skip
+    }
     /// Was nie hinausgeht, für die Einstellungen
     pub fn words(&self) -> String {
         match &self.skip[..] {
@@ -223,6 +227,29 @@ pub fn set_base(home: &Path, base: &str) -> Res<()> {
     let f = home.join("handy.json");
     let mut j = read(&f);
     j["adresse"] = json!(base.trim_end_matches('/'));
+    write(&f, &j)
+}
+/// Zerlegt kommagetrennte Filterwörter, bereinigt und entfernt Doppelte
+pub fn parse_skip(input: &str) -> Vec<String> {
+    let mut out = vec![];
+    for w in input.split([',', ';', '\n']).map(|w| w.trim().to_lowercase()).filter(|w| !w.is_empty()) {
+        if !out.contains(&w) {
+            out.push(w);
+        }
+    }
+    out
+}
+/// Speichert die Filterwörter (`"ohne"`) in `handy.json`; andere Einträge bleiben erhalten
+pub fn set_skip(home: &Path, words: &[String]) -> Res<()> {
+    let f = home.join("handy.json");
+    let mut j = read(&f);
+    let mut clean = vec![];
+    for w in words.iter().map(|w| w.trim().to_lowercase()).filter(|w| !w.is_empty()) {
+        if !clean.contains(&w) {
+            clean.push(w);
+        }
+    }
+    j["ohne"] = json!(clean);
     write(&f, &j)
 }
 /// Gibt die Notizen eines Bereichs fürs Handy frei oder nimmt sie zurück
@@ -596,6 +623,33 @@ mod tests {
         for b in ["http://a.de", "ftp://a", "https://", "https://a.de/pfad", "https://a@b.de", "a.de", "http://localhost.evil.de"] {
             assert!(split(b).is_err(), "{b}");
         }
+    }
+
+    #[test]
+    fn skip_words_round_trip_and_preserve_link() {
+        assert_eq!(parse_skip(" Privat, vertraulich ; PRIVAT ,, Arzt \n "), ["privat", "vertraulich", "arzt"]);
+        assert!(parse_skip(" , ; ").is_empty());
+
+        let d = std::env::temp_dir().join(format!("basalt-sync-skip-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let _ = token_hash(&d, true).unwrap();
+        set_base(&d, "https://example.workers.dev").unwrap();
+        share(&d, "Kanu", true).unwrap();
+
+        set_skip(&d, &parse_skip("Privat, Vertraulich, privat,  ")).unwrap();
+        let l = Link::load(&d).unwrap();
+        assert_eq!(l.base, "https://example.workers.dev");
+        assert_eq!(l.areas, ["Kanu"]);
+        assert!(l.has_skip());
+        assert_eq!(l.skip_words().to_vec(), ["privat", "vertraulich"]);
+        assert_eq!(l.words(), "„privat“ oder „vertraulich“");
+
+        set_skip(&d, &[]).unwrap();
+        let l = Link::load(&d).unwrap();
+        assert!(!l.has_skip());
+        assert_eq!(l.areas, ["Kanu"]);
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     /// Prüft ein anderes Programm: BASALT_QR=datei.pbm cargo test qr_picture
