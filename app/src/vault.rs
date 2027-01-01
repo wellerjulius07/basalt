@@ -229,8 +229,22 @@ impl Vault {
         if abs {
             return None;
         }
-        let mut c: Vec<&String> = hit.iter().filter(|h| h.to_lowercase().ends_with(r)).collect();
-        c.sort_by_key(|h| (!h.to_lowercase().starts_with(&dir), h.len()));
+        let mut c: Vec<&String> = hit
+            .iter()
+            .filter(|h| {
+                let hl = h.to_lowercase();
+                hl == r || hl.strip_suffix(r).is_some_and(|pre| pre.ends_with('/'))
+            })
+            .collect();
+        let in_dir = |h: &str| {
+            let hl = h.to_lowercase();
+            if dir.is_empty() {
+                !hl.contains('/')
+            } else {
+                hl.strip_prefix(&dir).is_some_and(|rest| rest.starts_with('/'))
+            }
+        };
+        c.sort_by_key(|h| (!in_dir(h), h.len()));
         c.first().map(|h| h.to_string())
     }
 
@@ -484,5 +498,23 @@ mod tests {
         for p in ["../x", "a/../b", "c:x", "", "a//b", ".git/x", "nul", "a?"] {
             assert_eq!(clean(p), None, "{p}");
         }
+    }
+    #[test]
+    fn resolve_respects_path_boundaries() {
+        let d = tmp("boundary");
+        let mut v = Vault::open(d.clone(), None);
+        v.create("my-work/Notes.md", "a").unwrap();
+        v.create("proj/work/Notes.md", "b").unwrap();
+        v.create("ab/Item.md", "c").unwrap();
+        v.create("a/sub/Item.md", "d").unwrap();
+        v.create("a/Home.md", "e").unwrap();
+        v.create("my-only/Solo.md", "f").unwrap();
+        // `work/Notes` must not match `my-work/Notes.md` even when called from `my-work/`
+        assert_eq!(v.resolve("work/Notes", "my-work/Notes.md").as_deref(), Some("proj/work/Notes.md"));
+        assert_eq!(v.resolve("only/Solo", "a/Home.md"), None);
+        assert_eq!(v.resolve("other/Notes", "my-work/Notes.md"), None);
+        // Same-folder preference for `a/` must prefer `a/sub/Item.md`, not sibling `ab/Item.md`
+        assert_eq!(v.resolve("Item", "a/Home.md").as_deref(), Some("a/sub/Item.md"));
+        std::fs::remove_dir_all(d).unwrap();
     }
 }
