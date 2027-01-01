@@ -32,7 +32,7 @@ object Words {
         val m = ChronoUnit.MINUTES.between(now, t)
         val a = abs(m)
         val s = when { a < 60 -> if (a == 1L) "1 Minute" else "$a Minuten"; a < 90 -> "1 Stunde"; else -> "${(a + 30) / 60} Stunden" }
-        return when { m == 0L -> "jetzt"; m > 0 -> "in $s"; else -> "seit ${s.replace("Stunden", "Stunden")}" }
+        return when { m == 0L -> "jetzt"; m > 0 -> "in $s"; else -> "seit $s" }
     }
 
     fun inDays(n: Long) = when (n) { 0L -> "heute"; 1L -> "morgen"; else -> if (n < 21) "in $n Tagen" else "in ${(n + 3) / 7} Wochen" }
@@ -62,7 +62,7 @@ object Words {
                 runCatching {
                     if (y.isNotEmpty()) LocalDate.of(y.toInt(), b.toInt(), a.toInt())
                     // ohne Jahr: das nächstliegende in der passenden Richtung
-                    else (-1..1).map { LocalDate.of(d.year + it, b.toInt(), a.toInt()) }.filter { if (past) it <= d else it >= d }.minByOrNull { abs(ChronoUnit.DAYS.between(d, it)) }
+                    else (-1..1).mapNotNull { runCatching { LocalDate.of(d.year + it, b.toInt(), a.toInt()) }.getOrNull() }.filter { if (past) it <= d else it >= d }.minByOrNull { abs(ChronoUnit.DAYS.between(d, it)) }
                 }.getOrNull()
             },
         )

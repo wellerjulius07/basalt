@@ -171,6 +171,19 @@ class HandyTest {
         assertEquals("Bis 6.1.: Köln schneiden", Words.moved("Bis 3.1.: Köln schneiden", to))
         assertEquals("Mi 06.01. Reifen holen", Words.moved("Reifen holen", to))
         assertEquals("Skyline (Nr. 8)", Words.moved("So 03.01. Skyline (Nr. 8)", null))
+        // Schaltjahr ohne Jahreszahl: 29.2. darf nicht an den Nachbarjahren scheitern
+        assertEquals(LocalDate.of(2028, 2, 29), Words.find("29.2. Schaltjahr", LocalDate.of(2027, 11, 1).atTime(10, 0), false).date)
+        assertEquals(LocalDate.of(2028, 2, 29), Words.find("29.2. Rückblick", LocalDate.of(2028, 4, 1).atTime(10, 0), true).date)
+        assertNull(Words.find("29.2. unmöglich", LocalDate.of(2026, 6, 1).atTime(10, 0), false).date)
+        // Abstände zu Uhrzeiten
+        val base = java.time.LocalTime.of(12, 0)
+        assertEquals("jetzt", Words.until(base, base))
+        assertEquals("in 1 Minute", Words.until(base.plusMinutes(1), base))
+        assertEquals("in 15 Minuten", Words.until(base.plusMinutes(15), base))
+        assertEquals("in 1 Stunde", Words.until(base.plusMinutes(70), base))
+        assertEquals("in 2 Stunden", Words.until(base.plusMinutes(120), base))
+        assertEquals("seit 20 Minuten", Words.until(base.minusMinutes(20), base))
+        assertEquals("seit 2 Stunden", Words.until(base.minusMinutes(120), base))
     }
 
     @Test fun counts_honestly() {
