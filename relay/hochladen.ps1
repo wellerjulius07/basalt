@@ -11,7 +11,7 @@ if (Test-Path "$aus\handy-release.apk") {
 }
 # nur der Prüfwert verlässt den PC, nie der Schlüssel
 $exe = Join-Path $env:LOCALAPPDATA 'Programs\Basalt\basalt.exe'
-$wert = (& $exe '--handy-pruefwert' | Out-String).Trim()
+$wert = (& $exe '--sync-hash' | Out-String).Trim()
 if ($wert -notmatch '^[0-9a-f]{64}$') { throw "Basalt liefert keinen Prüfwert: $wert" }
 $env:BASALT_TOKEN_HASH = $wert
 & npx cf deploy

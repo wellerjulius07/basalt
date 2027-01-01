@@ -62,15 +62,15 @@ class HandyTest {
     private fun item(k: Long, time: String?, text: String, art: String, done: Boolean = false, von: String = "routine", note: String? = null) =
         JSONObject().put("tag", d.plusDays(k).toString()).put("zeit", time ?: JSONObject.NULL).put("text", text).put("art", art).put("fertig", done).put("von", von).put("notiz", note ?: JSONObject.NULL).put("haken", von != "frist" && !(von == "kalender" && art == "notiz")).put("aus", false)
 
-    private fun stand(vararg erledigt: String) = JSONObject().put("v", 1).put("heute", d.toString()).put("stand", Instant.now().toString()).put("rhythmus", org.json.JSONArray(listOf("FOM", "Ruhetag")))
+    private fun stand(vararg erledigt: String) = JSONObject().put("v", 1).put("heute", d.toString()).put("stand", Instant.now().toString()).put("rhythmus", org.json.JSONArray(listOf("Uni", "Ruhetag")))
         .put("posten", org.json.JSONArray(listOf(
-            item(-2, null, "Ferrari 360 schneiden", "content", von = "aufgabe", note = "03 Bereiche/Drehs 2027.md"), item(0, null, "Neujahr", "notiz", von = "kalender"), item(0, "10:30", "Zahnarzt", "notiz", von = "kalender"),
-            item(0, "15:00", "JuUnchained posten", "content", done = true), item(0, "17:00", "Gym: Oberkörper", "training"), item(0, "20:00", "JuUnchained posten", "content"),
-            item(1, "09:00", "Wildwassertraining Hüningen", "kajak", von = "kalender"), item(1, "15:00", "JuUnchained posten", "content"), item(2, null, "Skyline R34 (Nr. 8)", "content", von = "aufgabe", note = "Drehs 2027.md"), item(4, null, "Steuer", "aufgabe", von = "frist"))))
-        .put("aufgaben", org.json.JSONArray(listOf(Triple("JW Shoots", "03 Bereiche/Drehs 2027.md", Words.short(d.minusDays(2)) + " Ferrari 360 schneiden"), Triple("JW Shoots", "Drehs 2027.md", Words.short(d.plusDays(2)) + " Skyline R34 (Nr. 8)"), Triple("Kanu & Verein", "Verein.md", "Helmliste für die Jugend fertig machen und an alle Trainer schicken"), Triple("Kanu & Verein", "Verein.md", "Trockenanzug flicken"), Triple("Studium", "Mathe.md", "Übungsblatt 7"), Triple("Alltag", "Auto.md", "Reifen bestellen")).map { (b, n, t) -> JSONObject().put("bereich", b).put("notiz", n).put("text", t).put("tag", if (t.contains("Ferrari")) d.minusDays(2).toString() else if (t.contains("Skyline")) d.plusDays(2).toString() else JSONObject.NULL).put("kurz", if (t.contains("Ferrari")) "Ferrari 360 schneiden" else if (t.contains("Skyline")) "Skyline R34 (Nr. 8)" else JSONObject.NULL) }))
-        .put("routinen", org.json.JSONArray(listOf(JSONObject().put("text", "JuUnchained posten").put("zeit", "15:00").put("art", "content").put("tage", org.json.JSONArray(List(7) { true })), JSONObject().put("text", "Gym: Oberkörper").put("zeit", "17:00").put("art", "training").put("tage", org.json.JSONArray(List(7) { it % 2 == 0 })))))
+            item(-2, null, "Clip A schneiden", "content", von = "aufgabe", note = "03 Bereiche/Projekte 2027.md"), item(0, null, "Neujahr", "notiz", von = "kalender"), item(0, "10:30", "Zahnarzt", "notiz", von = "kalender"),
+            item(0, "15:00", "Clip posten", "content", done = true), item(0, "17:00", "Gym: Oberkörper", "training"), item(0, "20:00", "Clip posten", "content"),
+            item(1, "09:00", "Paddeltraining Fluss", "kajak", von = "kalender"), item(1, "15:00", "Clip posten", "content"), item(2, null, "Projekt B (Nr. 8)", "content", von = "aufgabe", note = "Projekte 2027.md"), item(4, null, "Steuer", "aufgabe", von = "frist"))))
+        .put("aufgaben", org.json.JSONArray(listOf(Triple("Studio", "03 Bereiche/Projekte 2027.md", Words.short(d.minusDays(2)) + " Clip A schneiden"), Triple("Studio", "Projekte 2027.md", Words.short(d.plusDays(2)) + " Projekt B (Nr. 8)"), Triple("Boot & Verein", "Verein.md", "Helmliste für die Jugend fertig machen und an alle Trainer schicken"), Triple("Boot & Verein", "Verein.md", "Trockenanzug flicken"), Triple("Studium", "Mathe.md", "Übungsblatt 7"), Triple("Alltag", "Auto.md", "Reifen bestellen")).map { (b, n, t) -> JSONObject().put("bereich", b).put("notiz", n).put("text", t).put("tag", if (t.contains("Clip A")) d.minusDays(2).toString() else if (t.contains("Projekt B")) d.plusDays(2).toString() else JSONObject.NULL).put("kurz", if (t.contains("Clip A")) "Clip A schneiden" else if (t.contains("Projekt B")) "Projekt B (Nr. 8)" else JSONObject.NULL) }))
+        .put("routinen", org.json.JSONArray(listOf(JSONObject().put("text", "Clip posten").put("zeit", "15:00").put("art", "content").put("tage", org.json.JSONArray(List(7) { true })), JSONObject().put("text", "Gym: Oberkörper").put("zeit", "17:00").put("art", "training").put("tage", org.json.JSONArray(List(7) { it % 2 == 0 })))))
         .put("fristen", org.json.JSONArray(listOf(4L to "Steuer", 20L to "Mathe: Abschlussklausur", 57L to "Java-Projektarbeit, Abgabe").map { JSONObject().put("tag", d.plusDays(it.first).toString()).put("text", it.second) }))
-        .put("log", org.json.JSONArray((listOf(Triple(-1L, "gewicht", "72,8 kg"), Triple(-1L, "kajak", "2 h auf der Ahr gepaddelt, mittlerer Pegel, Rolle links klappt endlich"), Triple(0L, "gewicht", "72,4 kg"), Triple(0L, "content", "JuUnchained posten (15:00)")) + (2L..20L).filter { it % 3 != 0L }.map { Triple(-it, "content", "JuUnchained posten (15:00)") } + listOf(2L, 4L, 9L, 11L).flatMap { listOf(Triple(-it, "training", "Gym: Oberkörper (17:00)"), Triple(-it, "training", "Oberkörper 75 min")) }).map { JSONObject().put("tag", d.plusDays(it.first).toString()).put("zeit", "06:01").put("art", it.second).put("text", it.third) }))
+        .put("log", org.json.JSONArray((listOf(Triple(-1L, "gewicht", "72,8 kg"), Triple(-1L, "kajak", "2 h auf dem Fluss gepaddelt, mittlerer Pegel, Rolle links klappt endlich"), Triple(0L, "gewicht", "72,4 kg"), Triple(0L, "content", "Clip posten (15:00)")) + (2L..20L).filter { it % 3 != 0L }.map { Triple(-it, "content", "Clip posten (15:00)") } + listOf(2L, 4L, 9L, 11L).flatMap { listOf(Triple(-it, "training", "Gym: Oberkörper (17:00)"), Triple(-it, "training", "Oberkörper 75 min")) }).map { JSONObject().put("tag", d.plusDays(it.first).toString()).put("zeit", "06:01").put("art", it.second).put("text", it.third) }))
         .put("gewicht", org.json.JSONArray((0..9).map { org.json.JSONArray(listOf(d.minusDays(27L - 3 * it).toString(), 74.2 - 0.2 * it + 0.3 * (it % 3))) })).put("ziel", 78.0)
         .put("erledigt", org.json.JSONArray(erledigt.toList())).put("haengt", org.json.JSONArray())
 
@@ -116,7 +116,7 @@ class HandyTest {
         assertEquals(listOf(Stuck(ids[1], "Lauf 8 km", "Zahl fehlt.")), m.stuck)
         assertTrue(!m.items.first { it.key == gym.key }.done && m.waiting == 1)
         // Mitternacht ohne PC: Liegengebliebenes bleibt, verpasste Routinen nicht
-        assertEquals(listOf("Ferrari 360 schneiden", "JuUnchained posten", "Wildwassertraining Hüningen"), m.today(d.plusDays(1)).map { it.text }.sorted())
+        assertEquals(listOf("Clip A schneiden", "Clip posten", "Paddeltraining Fluss"), m.today(d.plusDays(1)).map { it.text }.sorted())
         // neuer Schlüssel: wartende Einträge gehen noch einmal hinaus
         Store.update(c) { it.put("sent", true); true }
         Store.connect(c, Link(seven.base, ByteArray(32)))
@@ -127,12 +127,12 @@ class HandyTest {
         Store.connect(c, seven)
         Store.stand(c, 1, stand())
         val before = Store.model.value
-        val t = before.tasks.first { it.short == "Ferrari 360 schneiden" }
+        val t = before.tasks.first { it.short == "Clip A schneiden" }
         val reifen = before.tasks.first { it.text == "Reifen bestellen" }
         val e = before.log.last { it.text == "72,4 kg" }
         val ops = listOf(
             Ops.move(t, d.plusDays(1)), Ops.move(reifen, d), Ops.tick(reifen, true), Ops.delete(e), Ops.edit(e, "72,5 kg", Kind.GEWICHT, "06:10"),
-            Ops.tick(before.items.first { it.text.startsWith("Gym") }, true, true), Ops.task("Mail an FOM", d.plusDays(2)), Ops.log("x", Kind.IDEE),
+            Ops.tick(before.items.first { it.text.startsWith("Gym") }, true, true), Ops.task("Mail an Uni", d.plusDays(2)), Ops.log("x", Kind.IDEE),
         )
         for (o in ops) {
             val id = send(o)
@@ -146,23 +146,23 @@ class HandyTest {
         Store.update(c) { it.put("sent", true); true }
         assertTrue(!Store.undo(c, id))
         val m = Store.model.value
-        assertEquals(Words.short(d.plusDays(1)) + " Ferrari 360 schneiden", m.tasks.first { it.short == t.short }.text)
+        assertEquals(Words.short(d.plusDays(1)) + " Clip A schneiden", m.tasks.first { it.short == t.short }.text)
         assertTrue(m.items.any { it.text == t.short && it.day == d.plusDays(1) } && m.items.none { it.text == t.short && it.day < d })
         // gleich weiter verschieben klappt, obwohl der PC es noch nicht weiß
         send(Ops.move(m.tasks.first { it.short == t.short }, null))
-        assertEquals("Ferrari 360 schneiden", Store.model.value.tasks.first { it.short == t.short }.text)
+        assertEquals("Clip A schneiden", Store.model.value.tasks.first { it.short == t.short }.text)
     }
 
     @Test fun understands_german_times() {
         val n = LocalDate.of(2027, 1, 6).atTime(18, 0) // Mittwoch
         fun f(t: String, past: Boolean = false) = Words.find(t, n, past).let { "${it.date?.let { x -> x.toString().drop(5) } ?: "-"} ${it.time ?: "-"} ${it.text}" }
         for ((t, want) in listOf(
-            "morgen Reifen holen" to "01-07 - Reifen holen", "Reifen holen übermorgen" to "01-08 - Reifen holen", "Freitag Mail an FOM" to "01-08 - Mail an FOM", "Mail am Montag" to "01-11 - Mail", "Mittwoch: Gym" to "01-13 - Gym",
+            "morgen Reifen holen" to "01-07 - Reifen holen", "Reifen holen übermorgen" to "01-08 - Reifen holen", "Freitag Mail an Uni" to "01-08 - Mail an Uni", "Mail am Montag" to "01-11 - Mail", "Mittwoch: Gym" to "01-13 - Gym",
             "Steuer bis 31.7." to "07-31 - Steuer", "Di 12.01. Zahnarzt" to "01-12 - Zahnarzt", "3.1. Köln" to "01-03 - Köln", "in 3 Tagen anrufen" to "01-09 - anrufen", "nächste Woche Öl" to "01-11 - Öl",
             "Mathe für morgen lernen" to "- - Mathe für morgen lernen", "Brot für morgen" to "- - Brot für morgen", "Laufen am Morgen" to "- - Laufen am Morgen", "morgen" to "- - morgen", "Wagen 3.5 holen" to "- - Wagen 3.5 holen", "32.13. x" to "- - 32.13. x",
         )) assertEquals(want, f(t))
         for ((t, want) in listOf(
-            "gestern um 18:00 Legday" to "01-05 18:00 Legday", "Legday 60 min gestern" to "01-05 - Legday 60 min", "vorgestern gepaddelt" to "01-04 - gepaddelt", "Montag Lauf 8 km" to "01-04 - Lauf 8 km", "14:30 Kaffee mit Justus" to "- 14:30 Kaffee mit Justus",
+            "gestern um 18:00 Legday" to "01-05 18:00 Legday", "Legday 60 min gestern" to "01-05 - Legday 60 min", "vorgestern gepaddelt" to "01-04 - gepaddelt", "Montag Lauf 8 km" to "01-04 - Lauf 8 km", "14:30 Kaffee mit Alex" to "- 14:30 Kaffee mit Alex",
             "Vorlesung um 9 Uhr" to "- 09:00 Vorlesung", "Bankdrücken 80 kg 3x5" to "- - Bankdrücken 80 kg 3x5", "72,8 kg morgens" to "- - 72,8 kg morgens", "Lauf am 31.12." to "12-31 - Lauf",
         )) assertEquals(want, f(t, true))
         // dieselben Fälle wie in logs.rs
@@ -216,7 +216,7 @@ class HandyTest {
 
     @Test fun late_ticks_count_at_once() {
         Store.connect(c, seven); Store.stand(c, 1, stand())
-        val r = Store.model.value.routines.first { it.text == "JuUnchained posten" }
+        val r = Store.model.value.routines.first { it.text == "Clip posten" }
         val x = Words.missed(r, Store.model.value.log, d).first()
         send(Ops.late(r, x))
         assertTrue(x !in Words.missed(r, Store.model.value.log, d))
@@ -276,14 +276,14 @@ class HandyTest {
     private fun full(): Model { Store.connect(c, seven); Store.stand(c, 1, stand()); return Store.model.value }
 
     private val notes = listOf(
-        Note("03 Bereiche/Kanu & Verein.md", "Kanu & Verein", 1_798_000_000, "# Kanu & Verein\n> [!info] Alles rund ums Boot\n\nTraining ist **mittwochs**, Ansprechpartner steht in [[Verein|der Vereinsnotiz]]. Mehr unter [Pegel](https://www.hvz.baden-wuerttemberg.de) und [[Unbekannt]].\n\n## Offen\n- [ ] Trockenanzug flicken\n- [x] Helm kaufen\n  - `Größe M`\n\n| Fluss | Stufe |\n|---|---|\n| Ahr | II |\n\n---\n1. Erst *einpaddeln*\n2. Dann Rolle"),
-        Note("Verein.md", "Kanu & Verein", 1_798_700_000, "Helmliste und Termine\n- [ ] Trockenanzug flicken"), Note("04 Wissen/Blende.md", "JW Shoots", 1_798_600_000, "Offene Blende macht den Hintergrund weich."))
+        Note("03 Bereiche/Boot & Verein.md", "Boot & Verein", 1_798_000_000, "# Boot & Verein\n> [!info] Alles rund ums Boot\n\nTraining ist **mittwochs**, Ansprechpartner steht in [[Verein|der Vereinsnotiz]]. Mehr unter [Pegel](https://example.org/pegel) und [[Unbekannt]].\n\n## Offen\n- [ ] Trockenanzug flicken\n- [x] Helm kaufen\n  - `Größe M`\n\n| Fluss | Stufe |\n|---|---|\n| Fluss | II |\n\n---\n1. Erst *einpaddeln*\n2. Dann Rolle"),
+        Note("Verein.md", "Boot & Verein", 1_798_700_000, "Helmliste und Termine\n- [ ] Trockenanzug flicken"), Note("04 Wissen/Blende.md", "Studio", 1_798_600_000, "Offene Blende macht den Hintergrund weich."))
 
     @Test fun notes_read_well() {
         assertEquals("hqphoxltt-ll", blocks(notes[0].text).joinToString("") { "${it.kind}" })
         assertEquals("Training ist mittwochs, in der Vereinsnotiz, Pegel, x y", plain("Training ist **mittwochs**, in [[Verein|der Vereinsnotiz]], [Pegel](https://a.de), `x` *y*"))
         assertEquals("a*b*c 3 * 4 snake_case", plain("a*b*c 3 * 4 snake_case"))
-        assertEquals(listOf("Verein", "Kanu & Verein"), Notes.find(notes, "verein").map { it.first.title }.sorted().reversed())
+        assertEquals(listOf("Verein", "Boot & Verein"), Notes.find(notes, "verein").map { it.first.title }.sorted().reversed())
         assertEquals(listOf("Blende"), Notes.find(notes, "hintergrund WEICH").map { it.first.title })
         assertTrue(Notes.find(notes, "gibtsnicht").isEmpty() && Notes.find(notes, " ").isEmpty())
         Notes.save(c, org.json.JSONArray(notes.map { JSONObject().put("p", it.path).put("b", it.area).put("m", it.at).put("t", it.text) }).toString())
@@ -296,7 +296,7 @@ class HandyTest {
     @Test fun page_notes() { full(); ui.setContent { Look { Screen(Store.model.value, Actions(), now, 4, notes = notes) } }; ui.waitForIdle(); picture("notizen") }
     @Test fun page_reader() {
         full(); var sent: JSONObject? = null
-        ui.setContent { Look { Screen(Store.model.value.copy(tasks = listOf(Task("Kanu", "03 Bereiche/Kanu & Verein.md", "Trockenanzug flicken", null, "Trockenanzug flicken"))), Actions(send = { sent = it; "x" }), now, 4, notes = notes, reading = notes[0].path) } }
+        ui.setContent { Look { Screen(Store.model.value.copy(tasks = listOf(Task("Boot", "03 Bereiche/Boot & Verein.md", "Trockenanzug flicken", null, "Trockenanzug flicken"))), Actions(send = { sent = it; "x" }), now, 4, notes = notes, reading = notes[0].path) } }
         ui.waitForIdle(); picture("lesen")
         ui.onNodeWithContentDescription("Trockenanzug flicken").performClick()
         ui.runOnIdle { assertEquals("Trockenanzug flicken", sent!!.getString("aufgabe")) }
@@ -314,7 +314,7 @@ class HandyTest {
         Store.connect(c, seven); Store.stand(c, 1, stand())
         send(Ops.taskIn("Verein.md", "Paddel leihen", d.plusDays(1)))
         val t = Store.model.value.tasks.first { it.short == "Paddel leihen" }
-        assertEquals(listOf("Kanu & Verein", d.plusDays(1)), listOf(t.area, t.day))
+        assertEquals(listOf("Boot & Verein", d.plusDays(1)), listOf(t.area, t.day))
         send(Ops.rename(Store.model.value.tasks.first { it.text == "Reifen bestellen" }, "Winterreifen bestellen"))
         assertTrue(Store.model.value.tasks.any { it.text == "Winterreifen bestellen" } && Store.model.value.tasks.none { it.text == "Reifen bestellen" })
         send(Ops.note("Idee Rampe", "")); send(Ops.append("Verein.md", "Text"))

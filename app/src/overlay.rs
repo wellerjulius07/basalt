@@ -374,7 +374,12 @@ impl App {
         if let Some(l) = sync::Link::load(&self.home) {
             ui.add_space(8.0);
             head(ui, "Notizen aufs Handy", &p);
-            ui.label(RichText::new(format!("Nur angehakte Bereiche gehen verschlüsselt hinaus. Notizen, Aufgaben und Fristen mit {} bleiben hier; Kalender und eigene Logs gehen mit.", l.words())).size(12.5).color(p.muted));
+            let hint = if l.has_skip() {
+                format!("Nur angehakte Bereiche gehen verschlüsselt hinaus. Notizen, Aufgaben und Fristen mit {} bleiben hier; Kalender und eigene Logs gehen mit.", l.words())
+            } else {
+                "Nur angehakte Bereiche gehen verschlüsselt hinaus. Filterwörter lassen sich in handy.json unter \"ohne\" eintragen; Kalender und eigene Logs gehen mit.".into()
+            };
+            ui.label(RichText::new(hint).size(12.5).color(p.muted));
             ui.add_space(4.0);
             ui.horizontal_wrapped(|ui| {
                 for a in self.cos.areas.iter().filter(|a| !a.members.is_empty()) {
