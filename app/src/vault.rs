@@ -217,9 +217,7 @@ impl Vault {
                 x = y.to_string();
             }
             r = join(&dir, &x);
-            if let Some(h) = hit.iter().find(|h| h.to_lowercase() == r) {
-                return Some(h.clone());
-            }
+            return hit.iter().find(|h| h.to_lowercase() == r).cloned();
         }
         let abs = r.starts_with('/');
         let r = r.trim_start_matches('/');
@@ -515,6 +513,13 @@ mod tests {
         assert_eq!(v.resolve("other/Notes", "my-work/Notes.md"), None);
         // Same-folder preference for `a/` must prefer `a/sub/Item.md`, not sibling `ab/Item.md`
         assert_eq!(v.resolve("Item", "a/Home.md").as_deref(), Some("a/sub/Item.md"));
+        // Relative `./` and `../` links must not fall through to suffix matching on miss
+        v.create("proj/a/Item.md", "g").unwrap();
+        v.create("proj/a/Rel.md", "h").unwrap();
+        assert_eq!(v.resolve("./Item.md", "a/Home.md"), None);
+        assert_eq!(v.resolve("./Rel.md", "a/Home.md"), None);
+        assert_eq!(v.resolve("../Rel.md", "a/sub/Item.md"), None);
+        assert_eq!(v.resolve("./Item.md", "a/sub/Item.md").as_deref(), Some("a/sub/Item.md"));
         std::fs::remove_dir_all(d).unwrap();
     }
 }
