@@ -6,6 +6,7 @@ use chrono::{Datelike, Duration, NaiveDate, NaiveDateTime, NaiveTime};
 use egui_phosphor::regular as ico;
 use regex::Regex;
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::LazyLock;
 
@@ -53,8 +54,37 @@ re!(ROUTINE, r"^\s*[-*]\s+(?:\[.\]\s+)?(.+?)\s*$");
 re!(CLOCK, r"^(\d{1,2}):(\d{2})\b\s*");
 re!(HASH, r"\s*#([\p{L}\d/]+)\s*$");
 
-/// Errät die Art. Eine Zahl mit „kg“ ist nur dann das Körpergewicht, wenn sonst kaum etwas dasteht.
+/// Liest zusätzliche Stichwörter je Log-Art aus `settings.json` (`app.log_keywords`).
+/// Unbekannte Arten, leere Einträge und Doppelte werden ignoriert.
+pub fn parse_keywords(v: &Value) -> BTreeMap<String, Vec<String>> {
+    let mut out = BTreeMap::new();
+    let Some(map) = v.as_object() else { return out };
+    for (raw_id, list) in map {
+        let Some(idx) = kind(raw_id.trim()) else { continue };
+        let id = KINDS[idx].id.to_string();
+        let Some(arr) = list.as_array() else { continue };
+        let entry: &mut Vec<String> = out.entry(id).or_default();
+        for w in arr.iter().filter_map(|x| x.as_str()).map(|w| w.trim().to_lowercase()).filter(|w| !w.is_empty()) {
+            if !entry.contains(&w) {
+                entry.push(w);
+            }
+        }
+        if entry.is_empty() {
+            out.remove(KINDS[idx].id);
+        }
+    }
+    out
+}
+
+/// Errät die Art anhand eingebauter Stichwörter.
+#[cfg(test)]
 pub fn detect(text: &str) -> usize {
+    detect_with(text, &BTreeMap::new())
+}
+
+/// Errät die Art unter Berücksichtigung benutzerdefinierter Stichwörter aus `settings.json`.
+/// Eine Zahl mit „kg“ ist nur dann das Körpergewicht, wenn sonst kaum etwas dasteht.
+pub fn detect_with(text: &str, extra: &BTreeMap<String, Vec<String>>) -> usize {
     let t = text.trim().to_lowercase();
     if t.starts_with("idee") {
         return IDEA;
@@ -65,15 +95,21 @@ pub fn detect(text: &str) -> usize {
     if t.starts_with("notiz") {
         return NOTE;
     }
-    if KG.find(&t).is_some_and(|m| (m.start() == 0 && t.len() < m.end() + 14) || KINDS[WEIGHT].words.iter().any(|w| t.contains(w))) {
+    let extra_weight = extra.get(KINDS[WEIGHT].id).map_or(&[][..], Vec::as_slice);
+    let has_weight_word = |s: &str| KINDS[WEIGHT].words.iter().any(|w| s.contains(w)) || extra_weight.iter().any(|w| s.contains(w.as_str()));
+    if KG.find(&t).is_some_and(|m| (m.start() == 0 && t.len() < m.end() + 14) || has_weight_word(&t)) {
         return WEIGHT;
     }
     // „Gewicht 72,8“ geht auch ohne Einheit, „Gewicht“ allein fragt nach der Zahl
-    if KINDS[WEIGHT].words.contains(&t.split_whitespace().next().unwrap_or("")) && (t.split_whitespace().count() == 1 || NUMBER.is_match(&t)) {
+    let first = t.split_whitespace().next().unwrap_or("");
+    if (KINDS[WEIGHT].words.contains(&first) || extra_weight.iter().any(|w| w == first)) && (t.split_whitespace().count() == 1 || NUMBER.is_match(&t)) {
         return WEIGHT;
     }
-    // das früheste Stichwort entscheidet
+    // das früheste Stichwort entscheidet; eigene Stichwörter haben Vorrang vor den eingebauten
     for w in t.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()) {
+        if let Some(k) = (0..KINDS.len()).find(|k| *k != WEIGHT && extra.get(KINDS[*k].id).is_some_and(|ws| ws.iter().any(|x| x == w))) {
+            return k;
+        }
         if let Some(k) = (0..KINDS.len()).find(|k| *k != WEIGHT && *k != IDEA && *k != TASK && KINDS[*k].words.contains(&w)) {
             return k;
         }
@@ -162,7 +198,7 @@ const HEAD: &str = "📓 Log";
 pub fn write(v: &mut Vault, cfg: &Cfg, text: &str, k: Option<usize>, now: NaiveDateTime) -> Result<String, String> {
     // vom Handy kommt „log 72,8 kg“
     let text = &*CALL.replace(text, "");
-    let k = k.unwrap_or_else(|| detect(text));
+    let k = k.unwrap_or_else(|| detect_with(text, &cfg.log_keywords));
     let mut text = text.to_string();
     if k == WEIGHT && !KG.is_match(&text) {
         let Some(n) = NUMBER.find(&text).map(|m| m.end()) else { return Err("Zum Gewicht fehlt die Zahl, zum Beispiel „72,8 kg“.".into()) };
@@ -185,7 +221,7 @@ pub fn late(v: &mut Vault, cfg: &Cfg, text: &str, k: Option<usize>, made: &str, 
         return Err(format!("Der Zeitpunkt {} passt nicht.", at.format("%d.%m.%Y %H:%M")));
     }
     let clean = CALL.replace(text, "").to_string();
-    let want = line(&clean, k.unwrap_or_else(|| detect(&clean)), at).ok_or("Da steht noch nichts.")?;
+    let want = line(&clean, k.unwrap_or_else(|| detect_with(&clean, &cfg.log_keywords)), at).ok_or("Da steht noch nichts.")?;
     let (_, p) = daily_path(cfg, at)?;
     // eine nachgetragene Aufgabe kann inzwischen schon abgehakt sein
     let same = |l: &str| l.replacen("- [x]", "- [ ]", 1) == want || l.replacen(" kg", "", 1) == want;
@@ -245,7 +281,12 @@ impl Routine {
 const WD: [&str; 7] = ["mo", "di", "mi", "do", "fr", "sa", "so"];
 
 /// Zeilen der Notiz „Routinen“: `- Mo Do 17:00 Gym: Oberkörper #training`
+#[cfg(test)]
 pub fn routines(v: &Vault) -> Vec<Routine> {
+    routines_with(v, &BTreeMap::new())
+}
+
+pub fn routines_with(v: &Vault, extra: &BTreeMap<String, Vec<String>>) -> Vec<Routine> {
     let Some(n) = v.notes.iter().find(|(p, _)| vault::title(p) == "Routinen").map(|x| x.1) else { return vec![] };
     let mut out = vec![];
     for l in n.text[n.meta.body..].lines() {
@@ -273,7 +314,7 @@ pub fn routines(v: &Vault) -> Vec<Routine> {
         let k = HASH.captures(&t).and_then(|c| kind(c[1].trim_start_matches("log/")));
         t = md::plain(&HASH.replace(&t, "")).trim().to_string();
         if !t.is_empty() {
-            out.push(Routine { days, time, kind: k.unwrap_or_else(|| detect(&t)), text: t });
+            out.push(Routine { days, time, kind: k.unwrap_or_else(|| detect_with(&t, extra)), text: t });
         }
     }
     out
@@ -309,7 +350,7 @@ pub fn toggle(v: &mut Vault, cfg: &Cfg, r: &Routine, now: NaiveDateTime) -> Resu
 }
 /// Erledigte Aufgaben stehen auch im Log, dann weiß später jeder, was an dem Tag geschafft wurde
 pub fn finished(v: &mut Vault, cfg: &Cfg, task: &str, note: &str, on: bool, now: NaiveDateTime) -> Result<(), String> {
-    let k = detect(&format!("{task} {}", vault::title(note)));
+    let k = detect_with(&format!("{task} {}", vault::title(note)), &cfg.log_keywords);
     let k = if matches!(k, WEIGHT | IDEA | TASK) { NOTE } else { k };
     mark(v, cfg, k, &format!("Erledigt: {task}"), Some(on), now)
 }
@@ -388,7 +429,7 @@ pub fn kilos(t: &str) -> Option<f64> {
 
 impl Today {
     pub fn build(v: &Vault, cfg: &Cfg, dates: Option<&Path>, day: NaiveDate) -> Today {
-        let mut t = Today { day, entries: entries(v, cfg), routines: routines(v), ..Default::default() };
+        let mut t = Today { day, entries: entries(v, cfg), routines: routines_with(v, &cfg.log_keywords), ..Default::default() };
         let far = day + Duration::days(8);
         let mut all: Vec<Item> = vec![];
         for (i, r) in t.routines.iter().enumerate().filter(|(_, r)| r.days[day.weekday().num_days_from_monday() as usize]) {
@@ -408,7 +449,7 @@ impl Today {
                 if d >= far || d < day - Duration::days(14) || (done && d != day) {
                     continue;
                 }
-                all.push(Item { day: d, time: None, kind: detect(&format!("{text} {}", vault::title(p))), text, done, skip: false, from: From::Task(p.clone(), n.text[..r.start].matches('\n').count()) });
+                all.push(Item { day: d, time: None, kind: detect_with(&format!("{text} {}", vault::title(p)), &cfg.log_keywords), text, done, skip: false, from: From::Task(p.clone(), n.text[..r.start].matches('\n').count()) });
             }
             let due = ["faellig", "fällig", "due"].iter().find_map(|k| n.meta.prop(k).first().cloned());
             if let Some(d) = due.as_deref().and_then(|d| NaiveDate::parse_from_str(d.get(..10)?, "%Y-%m-%d").ok()) {
@@ -435,7 +476,7 @@ impl Today {
             t.synced = j["stand"].as_str().map(String::from);
             for e in j["termine"].as_array().into_iter().flatten() {
                 let (Some(d), Some(text)) = (e["tag"].as_str().and_then(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d").ok()), e["text"].as_str()) else { continue };
-                let (text, kind) = (md::plain(text), detect(text));
+                let (text, kind) = (md::plain(text), detect_with(text, &cfg.log_keywords));
                 let time = e["zeit"].as_str().and_then(|z| NaiveTime::parse_from_str(z, "%H:%M").ok());
                 t.plan.push((d, kind));
                 if d >= day && d < far {
@@ -769,6 +810,50 @@ mod tests {
         ] {
             assert_eq!(KINDS[detect(t)].id, k, "{t}");
         }
+    }
+
+    #[test]
+    fn custom_keywords_extend_and_override_detection() {
+        let parsed = parse_keywords(&json!({
+            "Training": [" Bouldering ", "yoga", "bouldering", ""],
+            "lernen": ["Rust", "Algorithms"],
+            "gewicht": ["scale"],
+            "content": ["run"],
+            "unknown_kind": ["ignored"],
+            "idee": ["   "]
+        }));
+        assert_eq!(parsed["training"], ["bouldering", "yoga"]);
+        assert_eq!(parsed["lernen"], ["rust", "algorithms"]);
+        assert_eq!(parsed["gewicht"], ["scale"]);
+        assert_eq!(parsed["content"], ["run"]);
+        assert!(!parsed.contains_key("unknown_kind"));
+        assert!(!parsed.contains_key("idee"));
+
+        for (t, k) in [
+            ("Bouldering 90 min", "training"),
+            ("Morning yoga", "training"),
+            ("Studied Rust borrow checker", "lernen"),
+            ("Scale 73.2", "gewicht"),
+            // custom keyword takes precedence over built-in keyword
+            ("Run podcast export", "content"),
+            // built-in keywords still work
+            ("2h gepaddelt", "kajak"),
+        ] {
+            assert_eq!(KINDS[detect_with(t, &parsed)].id, k, "{t}");
+        }
+
+        // end-to-end via Cfg::read and logs::write
+        let cfg = Cfg::read(&json!({
+            "app": {
+                "daily_dir": "Tage",
+                "log_keywords": { "training": ["bouldering"], "lernen": ["rust"] }
+            }
+        }));
+        let mut v = vault("custom-kw", &[("x.md", "")]);
+        let at = day("2027-01-05").and_hms_opt(19, 15, 0).unwrap();
+        assert_eq!(write(&mut v, &cfg, "Bouldering 60 min", None, at), Ok("- 19:15 #log/training Bouldering 60 min".into()));
+        assert_eq!(write(&mut v, &cfg, "Rust traits", None, at), Ok("- 19:15 #log/lernen Rust traits".into()));
+        let _ = std::fs::remove_dir_all(&v.root);
     }
 
     #[test]

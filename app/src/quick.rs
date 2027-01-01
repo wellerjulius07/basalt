@@ -3,11 +3,13 @@ use crate::theme::{self, Pal};
 use crate::logs::{self, KINDS};
 use crate::{Cfg, config_home, icon, read_settings, vault::Vault, win};
 use eframe::egui::{self, Frame, Id, Key, Margin, Stroke, TextEdit, ViewportCommand, vec2};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 struct Quick {
     home: PathBuf,
     pal: Pal,
+    log_keywords: BTreeMap<String, Vec<String>>,
     text: String,
     err: String,
 }
@@ -36,7 +38,7 @@ impl eframe::App for Quick {
         });
         c.add_space(3.0);
         // zeigt gleich, als was es im Log landet
-        let k = &KINDS[logs::detect(&self.text)];
+        let k = &KINDS[logs::detect_with(&self.text, &self.log_keywords)];
         let help = if self.text.trim().is_empty() { "72,8 kg  ·  Legday 60 min  ·  Idee: …  ·  todo …".to_string() } else { format!("{}  {}      Enter: loggen   Esc: schließen", k.icon, k.name) };
         let (t, col) = if self.err.is_empty() { (help.as_str(), if self.text.trim().is_empty() { p.muted } else { p.accent }) } else { (self.err.as_str(), p.red()) };
         c.label(egui::RichText::new(t).font(theme::sans(12.5)).color(col));
@@ -66,7 +68,7 @@ pub fn run() -> eframe::Result {
             theme::install_fonts(&cc.egui_ctx);
             let pal = Pal::new(cfg.dark, cfg.accent);
             pal.apply(&cc.egui_ctx);
-            Ok(Box::new(Quick { home, pal, text: String::new(), err: String::new() }))
+            Ok(Box::new(Quick { home, pal, log_keywords: cfg.log_keywords, text: String::new(), err: String::new() }))
         }),
     )
 }

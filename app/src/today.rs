@@ -130,7 +130,7 @@ impl App {
         }
         let enter = has && ctx.input(|i| i.key_pressed(Key::Enter));
         let empty = self.today.text.trim().is_empty();
-        let k = self.today.pick.unwrap_or_else(|| logs::detect(&self.today.text));
+        let k = self.today.pick.unwrap_or_else(|| logs::detect_with(&self.today.text, &self.cfg.log_keywords));
         Frame::new().fill(p.island.gamma_multiply(0.94)).stroke(Stroke::new(1.0, if has { p.accent } else { p.line })).corner_radius(16).inner_margin(Margin::symmetric(18, 13)).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
