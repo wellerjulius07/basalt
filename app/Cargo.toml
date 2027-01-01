@@ -1,0 +1,26 @@
+[package]
+name = "basalt"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+chrono = { version = "0.4.46", default-features = false, features = ["clock", "std"] }
+eframe = { version = "0.38.1", default-features = false, features = ["default_fonts", "wgpu", "links", "clipboard", "accesskit"] }
+egui-phosphor = "0.15.0"
+egui_extras = { version = "0.38.1", features = ["image"] }
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp"] }
+regex = "1.13.2"
+rfd = "0.18.0"
+serde_json = { version = "1.0.157", features = ["preserve_order"] }
+trash = "5.4.2"
+windows = { version = "0.62.2", features = ["Win32_Networking_WinHttp", "Win32_Security", "Win32_Security_Cryptography", "Win32_Storage_EnhancedStorage", "Win32_Storage_FileSystem", "Win32_System_Com_StructuredStorage", "Win32_System_IO", "Win32_System_Pipes", "Win32_System_Variant", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell_Common", "Win32_UI_Shell_PropertiesSystem", "Win32_UI_WindowsAndMessaging"] }
+
+[dev-dependencies]
+pollster = "1.0.3"
+
+[profile.dev]
+opt-level = 1
+debug = false
+
+[profile.dev.package."*"]
+opt-level = 2

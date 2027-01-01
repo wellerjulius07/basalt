@@ -1,0 +1,15 @@
+# nur die drei Teile von Basalt, nicht die Arbeitsdateien daneben
+/*
+!/.gitignore
+!/.gitattributes
+!/README.md
+!/app/
+!/handy/
+!/relay/
+
+/app/target/
+/app/shots/
+# Notizen zum Original, gehören nicht hierher
+/app/MECHANICS.md
+/app/mechanics.json
+*.log
