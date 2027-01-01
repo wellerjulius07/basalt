@@ -47,15 +47,31 @@ export class Box extends DurableObject {
 	async add(items: Array<Item>): Promise<boolean> {
 		const sql = this.ctx.storage.sql;
 		const waiting = sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM ops").one().n;
-		if (waiting + items.length > MAX_WAITING) {
+		const unique = new Map<string, Item>();
+		for (const i of items) {
+			if (!unique.has(i.id)) {
+				unique.set(i.id, i);
+			}
+		}
+		let fresh = 0;
+		for (const id of unique.keys()) {
+			const exists = sql
+				.exec<{ n: number }>("SELECT 1 AS n FROM ops WHERE id = ? LIMIT 1", id)
+				.toArray();
+			if (exists.length === 0) {
+				fresh += 1;
+			}
+		}
+		if (waiting + fresh > MAX_WAITING) {
 			return false;
 		}
-		for (const i of items) {
+		const now = Date.now();
+		for (const i of unique.values()) {
 			sql.exec(
 				"INSERT INTO ops (id, blob, am) VALUES (?, ?, ?) ON CONFLICT (id) DO NOTHING",
 				i.id,
 				i.blob,
-				Date.now(),
+				now,
 			);
 		}
 		await this.tidy();
@@ -100,18 +116,33 @@ export class Box extends DurableObject {
 				.toArray()[0] ?? null
 		);
 	}
+	/** Removes all stored entries, snapshots, and metadata from the relay. */
+	async wipe(): Promise<void> {
+		this.ctx.storage.sql.exec("DELETE FROM ops");
+		this.ctx.storage.sql.exec("DELETE FROM stand");
+		this.ctx.storage.sql.exec("DELETE FROM notizen");
+		this.ctx.storage.kv.delete("pc");
+		this.ctx.storage.kv.delete("handy");
+		await this.ctx.storage.deleteAlarm();
+	}
+}
+
+export function parseTokenHash(want: unknown): Uint8Array | null {
+	if (typeof want !== "string" || !/^[0-9a-f]{64}$/i.test(want)) {
+		return null;
+	}
+	return Uint8Array.from(want.match(/../g) ?? [], (h) => Number.parseInt(h, 16));
 }
 
 async function allowed(r: Request): Promise<boolean> {
-	const want = env.TOKEN_HASH;
+	const exp = parseTokenHash(env.TOKEN_HASH);
 	const token = /^Bearer (\S{20,200})$/.exec(r.headers.get("Authorization") ?? "")?.[1];
-	if (!token || want.length !== 64) {
+	if (!token || !exp) {
 		return false;
 	}
 	const got = new Uint8Array(
 		await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token)),
 	);
-	const exp = Uint8Array.from(want.match(/../g) ?? [], (h) => Number.parseInt(h, 16));
 	return exp.length === got.length && crypto.subtle.timingSafeEqual(got, exp);
 }
 
@@ -209,6 +240,10 @@ export default {
 			case "PUT /v1/notes": {
 				const { blob } = await body(r, MAX_NOTES);
 				return blob ? Response.json({ nr: await box.put("notizen", blob) }) : bad("blob");
+			}
+			case "DELETE /v1/all": {
+				await box.wipe();
+				return Response.json({ ok: true });
 			}
 			default:
 				return bad("not found", 404);

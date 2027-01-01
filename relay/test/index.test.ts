@@ -1,6 +1,7 @@
 import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { exports as workerExports } from "cloudflare:workers";
 import { describe, expect, it } from "vite-plus/test";
+import { parseTokenHash } from "../src/index";
 
 // matches BASALT_TOKEN_HASH in package.json's test script
 const TOKEN = "test-token-test-token-test-token";
@@ -87,5 +88,55 @@ describe("relay", () => {
 		expect((await call("PUT", "/v1/state", { blob: 5 })).status).toBe(400);
 		expect((await call("GET", "/v1/ops?after=x")).status).toBe(400);
 		expect((await call("DELETE", "/v1/ops")).status).toBe(404);
+	});
+	it("rejects malformed or missing TOKEN_HASH values", () => {
+		expect(parseTokenHash(undefined)).toBeNull();
+		expect(parseTokenHash("")).toBeNull();
+		expect(parseTokenHash("short")).toBeNull();
+		expect(parseTokenHash("z".repeat(64))).toBeNull();
+		expect(parseTokenHash("0".repeat(63) + "g")).toBeNull();
+		const valid = parseTokenHash(
+			"a70d2e17b6602c47ea51a4e13c146038903fd03f88d00aa68d0c870f11897580",
+		);
+		expect(valid).toBeInstanceOf(Uint8Array);
+		expect(valid?.length).toBe(32);
+		expect(valid?.[0]).toBe(0xa7);
+	});
+	it("allows idempotent retries when the queue is full while rejecting new items", async () => {
+		const box = workerExports.Box.getByName("full");
+		await runInDurableObject(box, (_, ctx) => {
+			for (let i = 0; i < 1000; i++) {
+				ctx.storage.sql.exec("INSERT INTO ops (id, blob, am) VALUES (?, ?, ?)", `id-${i}`, "b", 1);
+			}
+		});
+		expect(await box.add([{ id: "id-0", blob: "retry" }])).toBe(true);
+		expect(
+			await box.add([
+				{ id: "id-1", blob: "retry" },
+				{ id: "id-1", blob: "retry-dup" },
+			]),
+		).toBe(true);
+		expect(await box.add([{ id: "id-new", blob: "overflow" }])).toBe(false);
+	});
+	it("wipes all stored state on authenticated DELETE /v1/all", async () => {
+		expect(
+			(await call("DELETE", "/v1/all", undefined, "wrong-token-wrong-token-wrong")).status,
+		).toBe(401);
+		await call("POST", "/v1/ops", { items: [{ id: "w1", blob: "b1" }] });
+		await call("PUT", "/v1/state", { blob: "state-blob" });
+		await call("PUT", "/v1/notes", { blob: "notes-blob" });
+		expect((await call("GET", "/v1/state")).status).toBe(200);
+		expect((await call("GET", "/v1/notes")).status).toBe(200);
+
+		const res = await call("DELETE", "/v1/all");
+		expect(res.status).toBe(200);
+		expect(await res.json()).toEqual({ ok: true });
+
+		const ops = await (
+			await call("GET", "/v1/ops")
+		).json<{ items: Array<unknown>; handy: number | null }>();
+		expect(ops).toEqual({ items: [], handy: null });
+		expect((await call("GET", "/v1/state")).status).toBe(204);
+		expect((await call("GET", "/v1/notes")).status).toBe(204);
 	});
 });
