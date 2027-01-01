@@ -304,6 +304,7 @@ impl App {
         let ctx = ui.ctx().clone();
         let (mut re, mut any) = (false, false);
         let mut share = None;
+        let mut save_skip: Option<String> = None;
         let line = |ui: &mut Ui, t: &str, f: &mut dyn FnMut(&mut Ui)| {
             ui.horizontal(|ui| {
                 let (r, _) = ui.allocate_exact_size(vec2(220.0, 32.0), Sense::hover());
@@ -377,7 +378,7 @@ impl App {
             let hint = if l.has_skip() {
                 format!("Nur angehakte Bereiche gehen verschlüsselt hinaus. Notizen, Aufgaben und Fristen mit {} bleiben hier; Kalender und eigene Logs gehen mit.", l.words())
             } else {
-                "Nur angehakte Bereiche gehen verschlüsselt hinaus. Filterwörter lassen sich in handy.json unter \"ohne\" eintragen; Kalender und eigene Logs gehen mit.".into()
+                "Nur angehakte Bereiche gehen verschlüsselt hinaus. Filterwörter halten passende Notizen, Aufgaben und Fristen am PC; Kalender und eigene Logs gehen mit.".into()
             };
             ui.label(RichText::new(hint).size(12.5).color(p.muted));
             ui.add_space(4.0);
@@ -389,12 +390,45 @@ impl App {
                     }
                 }
             });
+            ui.add_space(6.0);
+            let skip_id = Id::unique("handy-ohne-text");
+            let mut draft = ui.data(|d| d.get_temp::<String>(skip_id)).unwrap_or_else(|| l.skip_words().join(", "));
+            let mut apply_skip = false;
+            line(ui, "Filterwörter (ohne)", &mut |ui| {
+                let w = (ui.available_width() - 105.0).max(120.0);
+                let resp = Frame::new()
+                    .fill(p.raised)
+                    .corner_radius(9)
+                    .inner_margin(Margin::symmetric(10, 7))
+                    .show(ui, |ui| ui.add(TextEdit::singleline(&mut draft).id(Id::unique("handy-ohne-feld")).hint_text("z. B. privat, vertraulich").frame(Frame::NONE).margin(Margin::ZERO).desired_width(w)))
+                    .inner;
+                let dirty = sync::parse_skip(&draft).as_slice() != l.skip_words();
+                if dirty && resp.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
+                    apply_skip = true;
+                }
+                if ui.add_enabled(dirty, egui::Button::new("Speichern")).clicked() {
+                    apply_skip = true;
+                }
+            });
+            if apply_skip {
+                save_skip = Some(draft);
+                ui.data_mut(|d| d.remove::<String>(skip_id));
+            } else {
+                ui.data_mut(|d| d.insert_temp(skip_id, draft));
+            }
         }
         ui.add_space(8.0);
         ui.label(RichText::new("Fenster insgesamt größer oder kleiner: Strg und + oder −").size(12.5).color(p.faint));
         if let Some((a, on)) = share {
             if let Err(e) = sync::share(&self.home, &a, on) {
                 self.toast(e, true);
+            }
+        }
+        if let Some(raw) = save_skip {
+            let words = sync::parse_skip(&raw);
+            match sync::set_skip(&self.home, &words) {
+                Ok(()) => self.toast(if words.is_empty() { "Filterwörter geleert." } else { "Filterwörter gespeichert." }, false),
+                Err(e) => self.toast(e, true),
             }
         }
         self.cfg_dirty |= any || re;
