@@ -1,6 +1,6 @@
 [package]
 name = "basalt"
-version = "0.1.2"
+version = "0.1.3"
 edition = "2024"
 description = "Local-first Markdown notes, 3D Cosmos graph, daily log, MCP server, and E2E encrypted Android sync"
 license = "Apache-2.0"

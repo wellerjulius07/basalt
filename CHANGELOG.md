@@ -2,6 +2,17 @@
 
 All notable changes to Basalt will be documented in this file.
 
+## [0.1.3] - 2027-01-02
+
+### Added
+- **Desktop (`app/`):** English/German UI localization foundation (`app/src/i18n.rs`) with language selector in Settings (#7, #31).
+
+### Fixed
+- **Desktop (`app/`):** Preserve balanced parentheses in bare URLs and handle numeric separators properly in `count_words` (#23, #24).
+- **Desktop (`app/`):** Wipe encrypted relay data via `DELETE /v1/all` and clear `handy-stand.json` on `--sync-reset` (#27, #28).
+- **Android (`handy/`):** Fix Unicode snippet bounds crash in `Notes.find()`, support `~~~` code fences, and strip `==highlight==` markers cleanly (#29, #30).
+- **Relay (`relay/`):** Enforce chunked body size cap, strict `?after=` validation, `Cache-Control: no-store` headers, and empty-batch alarm guard (#25, #26).
+
 ## [0.1.2] - 2027-01-01
 
 ### Fixed
