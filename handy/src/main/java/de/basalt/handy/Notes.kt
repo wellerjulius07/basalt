@@ -83,7 +83,11 @@ object Notes {
             val (t, b) = n.title.lowercase(Locale.GERMAN) to n.text.lowercase(Locale.GERMAN)
             if (!w.all { it in t || it in b }) return@mapNotNull null
             val at = w.map { b.indexOf(it) }.filter { it >= 0 }.minOrNull()
-            val s = if (at == null) "" else n.text.substring((at - 40).coerceAtLeast(0), (at + 80).coerceAtMost(n.text.length)).replace(Regex("[#*>|\\[\\]\\n]+"), " ").trim()
+            val s = if (at == null) "" else {
+                val start = (at - 40).coerceIn(0, n.text.length)
+                val end = (at + 80).coerceIn(start, n.text.length)
+                n.text.substring(start, end).replace(Regex("[#*>|\\[\\]\\n]+"), " ").trim()
+            }
             Triple(n, s, w.count { it in t } * 1000 + w.sumOf { x -> b.split(x).size - 1 })
         }.sortedByDescending { it.third }.take(50).map { it.first to it.second }
     }
@@ -95,10 +99,15 @@ data class Block(val kind: Char, val level: Int, val text: String, val sign: Str
 
 fun blocks(t: String): List<Block> {
     val out = mutableListOf<Block>()
-    var code = false
+    var fence: String? = null
     for (raw in t.lines()) {
-        if (raw.trimStart().startsWith("```")) { code = !code; continue }
-        if (code) { out += Block('c', 0, raw); continue }
+        val trimmed = raw.trimStart()
+        if (fence != null) {
+            if (trimmed.startsWith(fence)) fence = null else out += Block('c', 0, raw)
+            continue
+        }
+        if (trimmed.startsWith("```")) { fence = "```"; continue }
+        if (trimmed.startsWith("~~~")) { fence = "~~~"; continue }
         val quote = raw.trimStart().startsWith(">")
         val l = if (quote) raw.trimStart().trimStart('>', ' ') else raw
         val s = l.trim()
@@ -122,9 +131,9 @@ fun blocks(t: String): List<Block> {
     return out
 }
 
-private val MARK = Regex("\\[\\[([^\\]|#]*)(?:#[^\\]|]*)?(?:\\|([^\\]]*))?]]|\\[([^\\]]+)]\\((https?://[^)\\s]+)\\)|\\*\\*(.+?)\\*\\*|`([^`]+)`|(?<![\\w*])\\*([^*\\s][^*]*)\\*(?!\\w)|~~(.+?)~~")
+private val MARK = Regex("\\[\\[([^\\]|#]*)(?:#[^\\]|]*)?(?:\\|([^\\]]*))?]]|\\[([^\\]]+)]\\((https?://[^)\\s]+)\\)|\\*\\*(.+?)\\*\\*|`([^`]+)`|(?<![\\w*])\\*([^*\\s][^*]*)\\*(?!\\w)|~~(.+?)~~|==(.+?)==")
 /** Wie md::plain am PC: Text ohne Auszeichnung */
-fun plain(t: String): String = MARK.replace(t) { m -> m.groupValues.let { g -> g[2].ifEmpty { g[1] }.ifEmpty { g[3] }.ifEmpty { g[5] }.ifEmpty { g[6] }.ifEmpty { g[7] }.ifEmpty { g[8] } } }.trim()
+fun plain(t: String): String = MARK.replace(t) { m -> m.groupValues.let { g -> g[2].ifEmpty { g[1] }.ifEmpty { g[3] }.ifEmpty { g[5] }.ifEmpty { g[6] }.ifEmpty { g[7] }.ifEmpty { g[8] }.ifEmpty { g[9] } } }.trim()
 
 @Composable
 private fun styled(t: String, has: (String) -> Boolean, open: (String) -> Unit): AnnotatedString = buildAnnotatedString {
@@ -141,6 +150,7 @@ private fun styled(t: String, has: (String) -> Boolean, open: (String) -> Unit):
             g[6].isNotEmpty() -> withStyle(SpanStyle(fontFamily = FontFamily.Monospace, background = Feld)) { append(g[6]) }
             g[7].isNotEmpty() -> withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append(g[7]) }
             g[8].isNotEmpty() -> withStyle(SpanStyle(textDecoration = TextDecoration.LineThrough)) { append(g[8]) }
+            g[9].isNotEmpty() -> withStyle(SpanStyle(background = Glut.copy(alpha = 0.25f))) { append(plain(g[9])) }
         }
     }
     append(t.substring(at))
