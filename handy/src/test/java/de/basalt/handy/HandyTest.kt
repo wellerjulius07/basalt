@@ -382,6 +382,42 @@ class HandyTest {
         ui.onNodeWithContentDescription("Trockenanzug flicken").performClick()
         ui.runOnIdle { assertEquals("Trockenanzug flicken", sent!!.getString("aufgabe")) }
     }
+    @Test fun notes_wikilinks_backlinks_and_tag_filtering() {
+        val sample = listOf(
+            Note("a/Kajakguide.md", "Boot", 1_798_000_000, "Siehe [[b/Plan]] und [[Verein|Club]] #sport/kajak #outdoor\n```\n[[Ignored]] #ignored\n```"),
+            Note("a/Plan.md", "Boot", 1_798_050_000, "Anderer Plan"),
+            Note("b/Plan.md", "Studio", 1_798_100_000, "Verweist auf [[a/Kajakguide#Intro]] #foto"),
+            Note("Verein.md", "Boot", 1_798_200_000, "Termine #sport/verein #123 `code #nope [[nope]]`"),
+        )
+        assertEquals("b/Plan.md", Notes.resolve(sample, "b/Plan")?.path)
+        assertNull(Notes.resolve(sample, "c/Plan"))
+        assertEquals("Verein.md", Notes.resolve(sample, "Verein|Club")?.path)
+        assertEquals(listOf("b/Plan", "Verein"), Notes.wikilinks(sample[0].text))
+        assertEquals(listOf("a/Kajakguide.md"), Notes.backlinks(sample, sample[3]).map { it.path })
+        assertEquals(listOf("a/Kajakguide.md"), Notes.backlinks(sample, sample[2]).map { it.path })
+        assertEquals(listOf("sport/kajak", "outdoor"), Notes.tags(sample[0].text))
+        assertEquals(listOf("sport/verein"), Notes.tags(sample[3].text))
+        assertEquals(listOf("sport" to 2, "foto" to 1, "outdoor" to 1, "sport/kajak" to 1, "sport/verein" to 1), Notes.allTags(sample))
+        assertEquals(listOf("a/Kajakguide.md", "Verein.md"), Notes.filterByTag(sample, "#sport").map { it.path })
+        assertEquals(listOf("a/Kajakguide.md"), Notes.filterByTag(sample, "sport/kajak").map { it.path })
+
+        // UI: Backlinks erscheinen am Ende der Notiz und navigieren beim Tippen
+        full()
+        ui.setContent { Look { Screen(Store.model.value, Actions(), now, 4, notes = sample, reading = "Verein.md") } }
+        ui.waitForIdle()
+        ui.onNodeWithText("Erwähnt in · 1").assertExists()
+        val guideNodes = ui.onAllNodesWithText("Kajakguide")
+        guideNodes[guideNodes.fetchSemanticsNodes().lastIndex].performClick()
+        ui.waitForIdle()
+        ui.onNodeWithText("#outdoor").assertExists()
+
+        // UI: Tag-Chip im Reader springt zurück in die gefilterte Notizliste
+        ui.onNodeWithText("#outdoor").performClick()
+        ui.waitForIdle()
+        ui.onNodeWithText("#outdoor  ×").assertExists()
+        ui.onNodeWithText("Kajakguide").assertExists()
+        assertTrue(ui.onAllNodesWithText("Verein").fetchSemanticsNodes().isEmpty())
+    }
     @Test fun lifts_from_text() {
         fun e(k: Long, t: String) = Entry(d.minusDays(k), "18:00", Kind.TRAINING, t)
         val log = listOf(e(9, "Bankdrücken 80 kg 3x5"), e(5, "Kreuzheben: 120kg 5x3"), e(2, "bankdrücken 82,5 kg 3x5"), e(1, "Legday 60 min"), e(1, "72 kg"), Entry(d, "1", Kind.NOTIZ, "Koffer 20 kg"))
