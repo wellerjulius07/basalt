@@ -131,6 +131,7 @@ fun Screen(m: Model, a: Actions, now: LocalDateTime = LocalDateTime.now(), start
         if (set) { SettingsPage(m, a, now) { set = false }; return@Box }
         // gelesene Notizen liegen übereinander, „Zurück“ geht den Weg der Links wieder hinauf
         var read by rememberSaveable { mutableStateOf(listOfNotNull(reading)) }
+        var noteTag by rememberSaveable { mutableStateOf("") }
         // am PC wieder abgeschaltet: die Seite gibt es dann nicht mehr
         if (tab == 4 && notes.isEmpty()) tab = 0
         BackHandler(tab != 0) { tab = 0 }
@@ -143,7 +144,7 @@ fun Screen(m: Model, a: Actions, now: LocalDateTime = LocalDateTime.now(), start
                         1 -> item("aufgaben") { Tasks(m, now.toLocalDate(), send, say, a, open) }
                         2 -> item("log") { Logs(m, now.toLocalDate(), open) }
                         3 -> item("woche") { Week(m, now.toLocalDate(), open) }
-                        else -> item("notizen") { NoteList(notes, now.toLocalDate()) { read = listOf(it.path) } }
+                        else -> item("notizen") { NoteList(notes, now.toLocalDate(), noteTag, { noteTag = it }) { read = listOf(it.path) } }
                     }
                 }
             }
@@ -151,7 +152,7 @@ fun Screen(m: Model, a: Actions, now: LocalDateTime = LocalDateTime.now(), start
         }
         // ein Knopf für alles, was hineingeht
         Box(Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 16.dp, bottom = 80.dp).size(56.dp).clip(RoundedCornerShape(18.dp)).background(Glut).clickable(role = Role.Button) { panel = when (tab) { 1 -> Panel.Log(Kind.AUFGABE); 4 -> Panel.NewNote(); else -> Panel.Log() } }.semantics { contentDescription = when (tab) { 1 -> "Neue Aufgabe"; 4 -> "Neue Notiz"; else -> "Loggen" } }, Alignment.Center) { Sign(Ico.PLUS, Dunkel, 25.sp) }
-        read.lastOrNull()?.let { p -> notes.find { it.path == p } }?.let { n -> Reader(n, notes, m.tasks, { t -> send(Ops.tick(t, true), "Erledigt: ${t.short}") }, { read = read + it.path }, { panel = Panel.NewNote(n) }) { read = read.dropLast(1) } }
+        read.lastOrNull()?.let { p -> notes.find { it.path == p } }?.let { n -> Reader(n, notes, m.tasks, { t -> send(Ops.tick(t, true), "Erledigt: ${t.short}") }, { read = read + it.path }, { panel = Panel.NewNote(n) }, { read = read.dropLast(1) }) { tag -> noteTag = tag; read = emptyList(); tab = 4 } }
         AnimatedVisibility(snack != null, Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(start = 16.dp, end = 88.dp, bottom = 80.dp), fadeIn(), fadeOut()) {
             val s = snack ?: return@AnimatedVisibility
             Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(18.dp)).background(Feld).padding(start = 16.dp, end = 4.dp).semantics { liveRegion = LiveRegionMode.Polite }, verticalAlignment = Alignment.CenterVertically) {

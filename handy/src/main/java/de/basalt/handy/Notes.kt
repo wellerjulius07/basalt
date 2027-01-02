@@ -91,6 +91,78 @@ object Notes {
             Triple(n, s, w.count { it in t } * 1000 + w.sumOf { x -> b.split(x).size - 1 })
         }.sortedByDescending { it.third }.take(50).map { it.first to it.second }
     }
+
+    private val INLINE_CODE = Regex("`[^`\\n]*`")
+    private val WIKI = Regex("\\[\\[([^\\]|#\\n]+)(?:#[^\\]|\\n]*)?(?:\\|[^\\]\\n]*)?]]")
+    private val TAG = Regex("(?:^|[\\s(])#([\\p{L}\\p{N}_/-]+)")
+
+    private fun stripCode(text: String): String {
+        val out = StringBuilder()
+        var fence: String? = null
+        for (raw in text.lines()) {
+            val tr = raw.trimStart()
+            if (fence != null) {
+                if (tr.startsWith(fence)) fence = null
+                continue
+            }
+            if (tr.startsWith("```")) { fence = "```"; continue }
+            if (tr.startsWith("~~~")) { fence = "~~~"; continue }
+            out.append(INLINE_CODE.replace(raw, " ")).append('\n')
+        }
+        return out.toString()
+    }
+
+    /** Löst ein [[Wikilink]]-Ziel pfadgenau oder über den Titel auf */
+    fun resolve(all: List<Note>, target: String): Note? {
+        val raw = target.substringBefore('#').substringBefore('|').trim().replace('\\', '/').trimStart('/')
+        if (raw.isEmpty()) return null
+        val withMd = if (raw.endsWith(".md", true)) raw else "$raw.md"
+        val low = withMd.lowercase(Locale.GERMAN)
+        all.find { it.path.lowercase(Locale.GERMAN) == low }?.let { return it }
+        if ('/' in low) return all.find { it.path.lowercase(Locale.GERMAN).endsWith("/$low") }
+        val title = raw.removeSuffix(".md").removeSuffix(".MD")
+        return all.find { it.title.equals(title, true) }
+    }
+
+    /** Alle [[Wikilinks]] einer Notiz ohne Codeblöcke */
+    fun wikilinks(text: String): List<String> = WIKI.findAll(stripCode(text)).map { it.groupValues[1].trim() }.filter { it.isNotEmpty() }.distinct().toList()
+
+    /** Alle anderen Notizen, die auf [note] verweisen */
+    fun backlinks(all: List<Note>, note: Note): List<Note> = all
+        .filter { it.path != note.path && wikilinks(it.text).any { t -> resolve(all, t)?.path == note.path } }
+        .sortedBy { it.title.lowercase(Locale.GERMAN) }
+
+    /** Alle #Schlagwörter einer Notiz (ohne reine Zahlen und ohne Codeblöcke) */
+    fun tags(text: String): List<String> = TAG.findAll(stripCode(text))
+        .map { it.groupValues[1].trimEnd('/').lowercase(Locale.GERMAN) }
+        .filter { it.isNotEmpty() && it.any { c -> !c.isDigit() } }
+        .distinct()
+        .toList()
+
+    /** Alle #Schlagwörter über alle Notizen samt übergeordneter Präfixe */
+    fun allTags(all: List<Note>): List<Pair<String, Int>> {
+        val counts = mutableMapOf<String, Int>()
+        for (n in all) {
+            val seen = mutableSetOf<String>()
+            for (t in tags(n.text)) {
+                var i = t.indexOf('/')
+                while (i > 0) {
+                    seen += t.substring(0, i)
+                    i = t.indexOf('/', i + 1)
+                }
+                seen += t
+            }
+            for (t in seen) counts[t] = (counts[t] ?: 0) + 1
+        }
+        return counts.entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key }).map { it.key to it.value }
+    }
+
+    /** Filtert Notizen nach exaktem #Schlagwort oder Unter-Schlagwort (#a/b) */
+    fun filterByTag(all: List<Note>, tag: String): List<Note> {
+        val want = tag.trim().removePrefix("#").lowercase(Locale.GERMAN)
+        if (want.isEmpty()) return all
+        return all.filter { n -> tags(n.text).any { it == want || it.startsWith("$want/") } }
+    }
 }
 
 /** Ein Stück einer Notiz, so weit zerlegt, wie man es am Handy zum Lesen braucht */
@@ -157,16 +229,20 @@ private fun styled(t: String, has: (String) -> Boolean, open: (String) -> Unit):
 }
 
 @Composable
-fun NoteList(notes: List<Note>, d: LocalDate, open: (Note) -> Unit) = Column {
+fun NoteList(notes: List<Note>, d: LocalDate, tag: String = "", setTag: ((String) -> Unit)? = null, open: (Note) -> Unit) = Column {
     var q by rememberSaveable { mutableStateOf("") }
     var area by rememberSaveable { mutableStateOf("") }
+    var localTag by rememberSaveable { mutableStateOf(tag) }
+    val activeTag = if (setTag == null) localTag else tag
+    val pickTag: (String) -> Unit = setTag ?: { localTag = it }
     Column(Modifier.padding(horizontal = 20.dp)) {
         Title("Notizen")
         Input(q, { q = it }, "Notizen durchsuchen", Modifier.fillMaxWidth().padding(top = 12.dp))
     }
     val day = { n: Note -> Words.day(Instant.ofEpochSecond(n.at).atZone(ZoneId.systemDefault()).toLocalDate(), d) }
+    val scoped = remember(notes, activeTag) { Notes.filterByTag(notes, activeTag) }
     if (q.isNotBlank()) {
-        val hits = remember(notes, q) { Notes.find(notes, q) }
+        val hits = remember(scoped, q) { Notes.find(scoped, q) }
         Head(if (hits.isEmpty()) "Nichts gefunden" else if (hits.size == 1) "1 Treffer" else "${hits.size} Treffer")
         for ((n, s) in hits) Line(n.title, sub = s) { open(n) }
         return@Column
@@ -176,20 +252,35 @@ fun NoteList(notes: List<Note>, d: LocalDate, open: (Note) -> Unit) = Column {
         Chip("Zuletzt", area.isEmpty()) { area = "" }
         for ((n, l) in areas) Chip("$n  ${l.size}", area == n) { area = if (area == n) "" else n }
     }
-    val list = if (area.isEmpty()) notes.sortedByDescending { it.at }.take(25) else notes.filter { it.area == area }.sortedBy { it.title.lowercase(Locale.GERMAN) }
+    val tags = remember(notes) { Notes.allTags(notes) }
+    if (tags.isNotEmpty() || activeTag.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, bottom = 10.dp), Arrangement.spacedBy(8.dp)) {
+        if (activeTag.isNotEmpty()) Chip("#$activeTag  ×", true) { pickTag("") }
+        for ((t, c) in tags.filter { it.first != activeTag }.take(12)) Chip("#$t  $c", false) { pickTag(t) }
+    }
+    val list = if (area.isEmpty()) scoped.sortedByDescending { it.at }.take(25) else scoped.filter { it.area == area }.sortedBy { it.title.lowercase(Locale.GERMAN) }
     for (n in list) Line(n.title, sub = if (area.isEmpty()) n.area else null, right = day(n)) { open(n) }
 }
 
 @Composable
-fun Reader(n: Note, all: List<Note>, tasks: List<Task>, tick: (Task) -> Unit, go: (Note) -> Unit, add: () -> Unit, back: () -> Unit) {
+fun Reader(n: Note, all: List<Note>, tasks: List<Task>, tick: (Task) -> Unit, go: (Note) -> Unit, add: () -> Unit, back: () -> Unit, onTag: ((String) -> Unit)? = null) {
     BackHandler(onBack = back)
-    val find = { t: String -> all.find { it.title.equals(t.trim().substringAfterLast('/'), true) } }
+    val find = { t: String -> Notes.resolve(all, t) }
     val list = remember(n.text) { blocks(n.text).let { b -> if (b.firstOrNull()?.let { it.kind == 'h' && plain(it.text) == n.title } == true) b.drop(1) else b } }
+    val noteTags = remember(n.text) { Notes.tags(n.text) }
+    val backlinks = remember(all, n.path) { Notes.backlinks(all, n) }
     Column(Modifier.fillMaxSize().background(Raum).statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) { Round(Ico.BACK, "Zurück", color = Weiss, on = back); Box(Modifier.weight(1f)); Soft("Ergänzen", add) }
         SelectionContainer {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp, 0.dp, 20.dp, 64.dp)) {
-                item { Column(Modifier.padding(bottom = 12.dp)) { Title(n.title); Small(n.area) } }
+                item {
+                    Column(Modifier.padding(bottom = 12.dp)) {
+                        Title(n.title)
+                        Small(n.area)
+                        if (noteTags.isNotEmpty() && onTag != null) Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 10.dp), Arrangement.spacedBy(8.dp)) {
+                            for (t in noteTags) Chip("#$t") { onTag(t) }
+                        }
+                    }
+                }
                 itemsIndexed(list, contentType = { _, b -> b.kind }) { _, b ->
                     val t = styled(b.text, { find(it) != null }) { find(it)?.let(go) }
                     when (b.kind) {
@@ -205,6 +296,13 @@ fun Reader(n: Note, all: List<Note>, tasks: List<Task>, tick: (Task) -> Unit, go
                         't' -> Text(t, Modifier.padding(vertical = 5.dp), fontSize = 15.sp, lineHeight = 20.sp)
                         '-' -> Box(Modifier.padding(vertical = 12.dp).fillMaxWidth().height(1.dp).background(Feld))
                         else -> Text(t, Modifier.padding(vertical = 5.dp))
+                    }
+                }
+                if (backlinks.isNotEmpty()) item("backlinks") {
+                    Column(Modifier.padding(top = 24.dp)) {
+                        Box(Modifier.padding(bottom = 12.dp).fillMaxWidth().height(1.dp).background(Feld))
+                        Small("Erwähnt in · ${backlinks.size}", Modifier.padding(bottom = 6.dp))
+                        for (b in backlinks) Choice(Ico.NOTE, b.title) { go(b) }
                     }
                 }
             }

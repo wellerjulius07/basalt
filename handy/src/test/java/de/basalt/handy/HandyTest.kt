@@ -360,6 +360,39 @@ class HandyTest {
         ui.onNodeWithContentDescription("Trockenanzug flicken").performClick()
         ui.runOnIdle { assertEquals("Trockenanzug flicken", sent!!.getString("aufgabe")) }
     }
+    @Test fun notes_wikilinks_backlinks_and_tag_filtering() {
+        val sample = listOf(
+            Note("a/Guide.md", "Boot", 1_798_000_000, "Siehe [[b/Guide]] und [[Verein|Club]] #sport/kajak #outdoor\n```\n[[Ignored]] #ignored\n```"),
+            Note("b/Guide.md", "Studio", 1_798_100_000, "Verweist auf [[a/Guide#Intro]] #foto"),
+            Note("Verein.md", "Boot", 1_798_200_000, "Termine #sport/verein #123 `code #nope [[nope]]`"),
+        )
+        assertEquals("b/Guide.md", Notes.resolve(sample, "b/Guide")?.path)
+        assertNull(Notes.resolve(sample, "c/Guide"))
+        assertEquals("Verein.md", Notes.resolve(sample, "Verein|Club")?.path)
+        assertEquals(listOf("b/Guide", "Verein"), Notes.wikilinks(sample[0].text))
+        assertEquals(listOf("a/Guide.md"), Notes.backlinks(sample, sample[2]).map { it.path })
+        assertEquals(listOf("a/Guide.md"), Notes.backlinks(sample, sample[1]).map { it.path })
+        assertEquals(listOf("sport/kajak", "outdoor"), Notes.tags(sample[0].text))
+        assertEquals(listOf("sport/verein"), Notes.tags(sample[2].text))
+        assertEquals(listOf("sport" to 2, "foto" to 1, "outdoor" to 1, "sport/kajak" to 1, "sport/verein" to 1), Notes.allTags(sample))
+        assertEquals(listOf("a/Guide.md", "Verein.md"), Notes.filterByTag(sample, "#sport").map { it.path })
+        assertEquals(listOf("a/Guide.md"), Notes.filterByTag(sample, "sport/kajak").map { it.path })
+
+        // UI: Backlinks erscheinen am Ende der Notiz und navigieren beim Tippen
+        full()
+        ui.setContent { Look { Screen(Store.model.value, Actions(), now, 4, notes = sample, reading = "Verein.md") } }
+        ui.waitForIdle()
+        ui.onNodeWithText("Erwähnt in · 1").performScrollTo().assertExists()
+        ui.onNodeWithText("Guide").performClick()
+        ui.waitForIdle()
+        ui.onNodeWithText("Boot").assertExists()
+
+        // UI: Tag-Chip im Reader springt zurück in die gefilterte Notizliste
+        ui.onNodeWithText("#outdoor").performClick()
+        ui.waitForIdle()
+        ui.onNodeWithText("#outdoor  ×").assertExists()
+        ui.onNodeWithText("Guide").assertExists()
+    }
     @Test fun lifts_from_text() {
         fun e(k: Long, t: String) = Entry(d.minusDays(k), "18:00", Kind.TRAINING, t)
         val log = listOf(e(9, "Bankdrücken 80 kg 3x5"), e(5, "Kreuzheben: 120kg 5x3"), e(2, "bankdrücken 82,5 kg 3x5"), e(1, "Legday 60 min"), e(1, "72 kg"), Entry(d, "1", Kind.NOTIZ, "Koffer 20 kg"))
