@@ -53,6 +53,9 @@ export class Box extends DurableObject {
 				unique.set(i.id, i);
 			}
 		}
+		if (unique.size === 0) {
+			return true;
+		}
 		let fresh = 0;
 		for (const id of unique.keys()) {
 			const exists = sql
@@ -146,9 +149,14 @@ async function allowed(r: Request): Promise<boolean> {
 	return exp.length === got.length && crypto.subtle.timingSafeEqual(got, exp);
 }
 
+const API_HEADERS = {
+	"Cache-Control": "no-store",
+	"X-Content-Type-Options": "nosniff",
+};
+const json = (data: unknown, status = 200) => Response.json(data, { status, headers: API_HEADERS });
 const text = (v: unknown, max: number): v is string =>
 	typeof v === "string" && v.length > 0 && v.length <= max;
-const bad = (why: string, status = 400) => Response.json({ error: why }, { status });
+const bad = (why: string, status = 400) => json({ error: why }, status);
 
 type Item = { id: string; blob: string };
 type Body = { items?: Array<Item>; ids?: Array<string>; blob?: string };
@@ -163,11 +171,16 @@ const isItem = (i: unknown): i is Item =>
 
 /** Reads the request body; whatever does not have the expected shape is left out. */
 async function body(r: Request, max = MAX_BLOB): Promise<Body> {
-	if (Number(r.headers.get("Content-Length") ?? 0) > 4_000_000) {
+	const cl = Number(r.headers.get("Content-Length") ?? 0);
+	if (Number.isFinite(cl) && cl > 4_000_000) {
 		return {};
 	}
 	try {
-		const j: unknown = await r.json();
+		const raw = await r.text();
+		if (raw.length > 4_000_000) {
+			return {};
+		}
+		const j: unknown = JSON.parse(raw);
 		const out: Body = {};
 		if (typeof j !== "object" || j === null) {
 			return out;
@@ -207,15 +220,19 @@ export default {
 		const box = exports.Box.getByName("one");
 		switch (`${r.method} ${u.pathname}`) {
 			case "GET /v1/ops": {
-				const after = Number(u.searchParams.get("after") ?? 0);
-				return Number.isSafeInteger(after) ? Response.json(await box.list(after)) : bad("after");
+				const raw = u.searchParams.get("after");
+				if (raw !== null && !/^\d+$/.test(raw)) {
+					return bad("after");
+				}
+				const after = raw === null ? 0 : Number(raw);
+				return Number.isSafeInteger(after) ? json(await box.list(after)) : bad("after");
 			}
 			case "POST /v1/ops": {
 				const { items } = await body(r);
 				if (!items) {
 					return bad("items");
 				}
-				return (await box.add(items)) ? Response.json({ ok: true }) : bad("full", 507);
+				return (await box.add(items)) ? json({ ok: true }) : bad("full", 507);
 			}
 			case "POST /v1/ops/done": {
 				const { ids } = await body(r);
@@ -223,27 +240,27 @@ export default {
 					return bad("ids");
 				}
 				await box.remove(ids);
-				return Response.json({ ok: true });
+				return json({ ok: true });
 			}
 			case "GET /v1/state":
 			case "GET /v1/notes": {
 				const s = await box.get(u.pathname === "/v1/notes" ? "notizen" : "stand");
 				if (!s || String(s.nr) === u.searchParams.get("nr")) {
-					return new Response(null, { status: 204 });
+					return new Response(null, { status: 204, headers: API_HEADERS });
 				}
-				return Response.json(s);
+				return json(s);
 			}
 			case "PUT /v1/state": {
 				const { blob } = await body(r);
-				return blob ? Response.json({ nr: await box.put("stand", blob) }) : bad("blob");
+				return blob ? json({ nr: await box.put("stand", blob) }) : bad("blob");
 			}
 			case "PUT /v1/notes": {
 				const { blob } = await body(r, MAX_NOTES);
-				return blob ? Response.json({ nr: await box.put("notizen", blob) }) : bad("blob");
+				return blob ? json({ nr: await box.put("notizen", blob) }) : bad("blob");
 			}
 			case "DELETE /v1/all": {
 				await box.wipe();
-				return Response.json({ ok: true });
+				return json({ ok: true });
 			}
 			default:
 				return bad("not found", 404);

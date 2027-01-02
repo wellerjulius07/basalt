@@ -162,4 +162,31 @@ describe("relay", () => {
 		});
 		expect(await overrideRes.text()).toContain('<html lang="de">');
 	});
+	it("enforces strict ?after=, body size cap without Content-Length, no-store headers, and empty-batch guard", async () => {
+		for (const q of ["?after=-1", "?after=", "?after=1.5", "?after=abc"]) {
+			const res = await call("GET", `/v1/ops${q}`);
+			expect(res.status).toBe(400);
+			expect(res.headers.get("Cache-Control")).toBe("no-store");
+			expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
+		}
+		const empty204 = await call("GET", "/v1/state");
+		expect(empty204.status).toBe(204);
+		expect(empty204.headers.get("Cache-Control")).toBe("no-store");
+		expect(empty204.headers.get("X-Content-Type-Options")).toBe("nosniff");
+
+		// Oversized body without Content-Length must still be rejected
+		const huge = JSON.stringify({ blob: "a".repeat(4_000_010) });
+		const bigRes = await workerExports.default.fetch("https://x.test/v1/notes", {
+			method: "PUT",
+			headers: { Authorization: `Bearer ${TOKEN}` },
+			body: huge,
+		});
+		expect(bigRes.status).toBe(400);
+
+		// Empty items batch must not schedule an alarm
+		const freshBox = workerExports.Box.getByName("empty-batch");
+		expect(await freshBox.add([])).toBe(true);
+		const alarm = await runInDurableObject(freshBox, (_, ctx) => ctx.storage.getAlarm());
+		expect(alarm).toBeNull();
+	});
 });
