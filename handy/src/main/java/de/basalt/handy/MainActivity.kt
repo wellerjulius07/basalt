@@ -65,6 +65,8 @@ class MainActivity : ComponentActivity() {
             send = { Store.add(this, it).also { soon() } },
             undo = { Store.undo(this, it).also { Sync.changed(this) } },
             drop = { id -> lifecycleScope.launch(Dispatchers.IO) { Sync.drop(applicationContext, id) } },
+            retry = { id, op -> lifecycleScope.launch(Dispatchers.IO) { Sync.retry(applicationContext, id, op) } },
+            opOf = { id -> Store.opOf(this, id) },
             connect = { t -> Link.parse(t)?.also { ask = it } != null },
             disconnect = { lifecycleScope.launch(Dispatchers.IO) { Sync.disconnect(applicationContext, wipeRelay = true) } },
             set = ::change,

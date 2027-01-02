@@ -96,6 +96,26 @@ object Ops {
     fun move(t: Task, to: LocalDate?): JSONObject = JSONObject().put("op", "verschieben").put("notiz", t.note).put("aufgabe", t.text).put("auf", to?.toString() ?: "")
     fun delete(e: Entry): JSONObject = JSONObject().put("op", "streichen").put("tag", e.day.toString()).put("zeit", e.time).put("text", e.text).put("art", e.kind?.id ?: "notiz")
     fun edit(e: Entry, text: String, kind: Kind, time: String): JSONObject = delete(e).put("op", "bessern").put("neu", JSONObject().put("text", text.trim()).put("art", kind.id).put("zeit", time))
+
+    /** Übernimmt bearbeiteten Text/Titel in eine vorhandene Operation für einen erneuten Versuch */
+    fun withEditedText(op: JSONObject, text: String, title: String? = null): JSONObject {
+        val copy = JSONObject(op.toString())
+        val clean = text.trim()
+        when (copy.optString("op")) {
+            "neu" -> {
+                if (title != null) copy.put("titel", title.trim())
+                copy.put("text", clean)
+            }
+            "bessern" -> {
+                val neu = copy.optJSONObject("neu")?.let { JSONObject(it.toString()) } ?: JSONObject()
+                neu.put("text", clean)
+                copy.put("neu", neu)
+            }
+            "umbenennen" -> copy.put("neu", clean)
+            else -> copy.put("text", clean)
+        }
+        return copy
+    }
 }
 
 /** Gemerkter Zustand. Alles liegt im privaten Speicher der App. */
@@ -152,6 +172,17 @@ object Store {
     @Synchronized
     fun unsent(c: Context, all: Boolean = true) = ops(c).filter { !it.getBoolean("sent") }.let { l -> if (all) l else l.takeWhile { System.currentTimeMillis() - it.optLong("am") >= HOLD } }
     fun sent(c: Context, id: String) = ops(c).any { it.getString("id") == id && it.getBoolean("sent") }
+    fun opOf(c: Context, id: String): JSONObject? = ops(c).find { it.getString("id") == id }?.optJSONObject("op")?.let { JSONObject(it.toString()) }
+
+    /** Ersetzt einen abgelehnten Eintrag lokal durch eine korrigierte Fassung mit neuer Kennung */
+    @Synchronized
+    fun requeue(c: Context, oldId: String, newOp: JSONObject): String {
+        val id = Link.enc(ByteArray(12).also { java.security.SecureRandom().nextBytes(it) })
+        val fresh = JSONObject().put("id", id).put("op", newOp).put("sent", false).put("am", System.currentTimeMillis())
+        prefs(c).edit(commit = true) { putString("ops", JSONArray(ops(c).filter { it.getString("id") != oldId } + fresh).toString()) }
+        refresh(c)
+        return id
+    }
 
     fun nr(c: Context) = prefs(c).getLong("nr", 0)
     /** Welche Fassung der Notizen der PC zuletzt geschickt hat; 0: keine freigegeben */

@@ -78,6 +78,18 @@ object Sync {
         Store.update(c) { it.getString("id") != id }
     }
 
+    /** Ersetzt einen abgelehnten Eintrag durch eine korrigierte Fassung und schickt sie sofort wieder los */
+    @Synchronized
+    fun retry(c: Context, oldId: String, newOp: JSONObject): String {
+        val l = Store.link(c)
+        if (l != null && Store.sent(c, oldId)) {
+            runCatching { l.call("POST", "/v1/ops/done", JSONObject().put("ids", JSONArray(listOf(oldId)))) }
+        }
+        val newId = Store.requeue(c, oldId, newOp)
+        soon(c, true)
+        return newId
+    }
+
     /** Trennt das Handy vom PC: leert optional die Zwischenstation (DELETE /v1/all), stoppt Hintergrundjobs und löscht lokale Daten. */
     @Synchronized
     fun disconnect(c: Context, wipeRelay: Boolean = true): Boolean {

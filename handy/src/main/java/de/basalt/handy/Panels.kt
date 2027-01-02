@@ -171,6 +171,42 @@ fun PanelContent(p: Panel, m: Model, now: LocalDateTime, a: Actions, send: (JSON
                 if (hint == null) { send(Ops.edit(e, text, kind, "%02d:%02d".format(t!!.hour, t.minute)), "Geändert"); close() }
             }
         }
+        is Panel.FixStuck -> {
+            val s = p.stuck
+            val op = p.op
+            val kind = op?.optString("op") ?: ""
+            val editable = op != null && kind in listOf("nachtragen", "neu", "anhaengen", "aufgabe", "umbenennen", "bessern")
+            var title by remember(s.id) { mutableStateOf(op?.optString("titel") ?: "") }
+            var text by remember(s.id) {
+                mutableStateOf(
+                    when (kind) {
+                        "bessern" -> op?.optJSONObject("neu")?.optString("text") ?: s.text
+                        "umbenennen" -> op?.optString("neu") ?: s.text
+                        else -> op?.optString("text")?.ifEmpty { s.text } ?: s.text
+                    }
+                )
+            }
+            var hint by remember(s.id) { mutableStateOf<String?>(null) }
+            Head2("Eintrag kam nicht an", s.reason)
+            if (editable) {
+                if (kind == "neu") Input(title, { title = it; hint = null }, "Titel", Modifier.fillMaxWidth().padding(bottom = 10.dp))
+                Input(text, { text = it; hint = null }, "Text", Modifier.fillMaxWidth(), 6)
+                hint?.let { Small(it, Modifier.padding(top = 8.dp), Rot) }
+                Big("Erneut senden", Modifier.fillMaxWidth().padding(top = 14.dp)) {
+                    hint = when {
+                        kind == "neu" && title.isBlank() -> "Die Notiz braucht einen Titel."
+                        kind == "nachtragen" -> Store.lacks(text, op?.text("art")?.let(Kind::of))
+                        text.isBlank() -> "Da steht noch nichts."
+                        else -> null
+                    }
+                    if (hint == null) {
+                        a.retry(s.id, Ops.withEditedText(op!!, text, if (kind == "neu") title else null))
+                        close()
+                    }
+                }
+            }
+            Box(Modifier.padding(top = 8.dp)) { Choice(Ico.TRASH, "Verwerfen", Rot) { a.drop(s.id); close() } }
+        }
     }
 }
 
