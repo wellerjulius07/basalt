@@ -15,6 +15,7 @@ import kotlin.math.pow
 object Words {
     private val DE = Locale.GERMAN
     private val DAYS = listOf("montag", "dienstag", "mittwoch", "donnerstag", "freitag", "samstag", "sonntag")
+    private val EN_DAYS = listOf("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
     private val SHORT = listOf("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
 
     fun short(d: LocalDate) = "${SHORT[d.dayOfWeek.value - 1]} ${d.format(DateTimeFormatter.ofPattern("dd.MM."))}"
@@ -51,12 +52,13 @@ object Words {
         val sign = if (past) -1L else 1L
         fun weekday(w: Int): LocalDate = DayOfWeek.of(w + 1).let { if (past) d.with(TemporalAdjusters.previous(it)) else d.with(TemporalAdjusters.next(it)) }
         val rules: List<Pair<String, (MatchResult) -> LocalDate?>> = listOf(
-            "heute" to { d },
-            (if (past) "gestern" else "übermorgen") to { d.plusDays(if (past) -1 else 2) },
-            (if (past) "vorgestern" else "morgen") to { d.plusDays(if (past) -2 else 1) },
-            (if (past) "vor (\\d{1,2}) tagen" else "in (\\d{1,2}) tagen") to { m -> d.plusDays(sign * m.groupValues[1].toLong()) },
-            (if (past) "vor einer woche" else "nächste woche") to { if (past) d.minusWeeks(1) else d.with(TemporalAdjusters.next(DayOfWeek.MONDAY)) },
+            "heute|today" to { d },
+            (if (past) "gestern|yesterday" else "übermorgen") to { d.plusDays(if (past) -1 else 2) },
+            (if (past) "vorgestern" else "morgen|tomorrow") to { d.plusDays(if (past) -2 else 1) },
+            (if (past) "vor (\\d{1,2}) tagen|(\\d{1,2}) days? ago" else "in (\\d{1,2}) (?:tagen|days?)") to { m -> d.plusDays(sign * m.groupValues.drop(1).first { it.isNotEmpty() }.toLong()) },
+            (if (past) "vor einer woche|last week" else "nächste woche|next week") to { if (past) d.minusWeeks(1) else d.with(TemporalAdjusters.next(DayOfWeek.MONDAY)) },
             "(?:am |letzten |nächsten |kommenden )?(${DAYS.joinToString("|")})" to { m -> weekday(DAYS.indexOf(m.groupValues[1].lowercase(DE))) },
+            "(?:on |last |next )?(${EN_DAYS.joinToString("|")})" to { m -> weekday(EN_DAYS.indexOf(m.groupValues[1].lowercase(Locale.ROOT))) },
             "(?:(?:am|bis) )?(?:(?:${SHORT.joinToString("|")})\\.?,? )?(\\d{1,2})\\.(\\d{1,2})\\.(\\d{4})?" to { m ->
                 val (a, b, y) = m.destructured
                 runCatching {
@@ -66,9 +68,9 @@ object Words {
                 }.getOrNull()
             },
         )
-        val clock = "(?:um )?(\\d{1,2}):(\\d{2})(?: uhr)?|um (\\d{1,2})(?: uhr)?|(\\d{1,2}) uhr"
+        val clock = "(?:(?:um|at) )?(\\d{1,2}):(\\d{2})(?: uhr)?|(?:um|at) (\\d{1,2})(?: uhr)?|(\\d{1,2}) uhr"
         fun <T> cut(rule: String, make: (MatchResult) -> T?): T? {
-            for (r in listOf(Regex("^(?:$rule)(?=[\\s:,]|$)[:,]?\\s*", RegexOption.IGNORE_CASE), Regex("(?:^|(?<!\\bam)(?<!\\bfür)(?<!\\bvon)\\s+)(?:$rule)$", RegexOption.IGNORE_CASE))) {
+            for (r in listOf(Regex("^(?:$rule)(?=[\\s:,]|$)[:,]?\\s*", RegexOption.IGNORE_CASE), Regex("(?:^|(?<!\\bam)(?<!\\bfür)(?<!\\bvon)(?<!\\bfor)\\s+)(?:$rule)$", RegexOption.IGNORE_CASE))) {
                 val m = r.find(t) ?: continue
                 val v = make(m) ?: continue
                 val rest = t.removeRange(m.range).trim()
