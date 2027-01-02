@@ -79,6 +79,8 @@ class Actions(
     val send: (JSONObject) -> String = { "" },
     val undo: (String) -> Boolean = { true },
     val drop: (String) -> Unit = {},
+    val retry: (String, JSONObject) -> Unit = { _, _ -> },
+    val opOf: (String) -> JSONObject? = { null },
     val connect: (String) -> Boolean = { false },
     val disconnect: () -> Unit = {},
     val set: (Settings) -> Unit = {},
@@ -105,6 +107,7 @@ sealed interface Panel {
     data class Dates(val tasks: List<Task>) : Panel
     data class Rename(val task: Task) : Panel
     data class NewNote(val to: Note? = null) : Panel
+    data class FixStuck(val stuck: Stuck, val op: JSONObject? = null) : Panel
 }
 
 private val DE = Locale.GERMAN
@@ -206,7 +209,7 @@ private fun LazyListScope.today(m: Model, now: LocalDateTime, send: (JSONObject,
     }
     trouble(m, now)?.let { t -> item("hinweis") { Small(t, Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp), Glut) } }
     if (m.update != null) item("neu") { Head("Neue Fassung ist da", "Installieren", a.update) }
-    for (s in m.stuck) item("haengt ${s.id}") { Line("„${s.text}“ kam nicht an", sub = s.reason, tail = { Soft("Verwerfen") { a.drop(s.id) } }) }
+    for (s in m.stuck) item("haengt ${s.id}") { Line("„${s.text}“ kam nicht an", sub = s.reason, tail = { Soft("Prüfen") { open(Panel.FixStuck(s, a.opOf(s.id))) } }) { open(Panel.FixStuck(s, a.opOf(s.id))) } }
     item("jetzt") { Now(m, next, now, all, send, a, open) }
 
     val rest = all.filter { it.open && it.day == d && it != next }

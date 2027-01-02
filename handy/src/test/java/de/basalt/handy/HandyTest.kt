@@ -425,6 +425,57 @@ class HandyTest {
     @Test fun page_first_start() { show("erster-start", Model(linked = true)) }
     @Test fun page_trouble() { show("probleme", Model(linked = true, error = Sync.OFFLINE, waiting = 2, stand = Instant.now().minus(5, ChronoUnit.HOURS), stuck = listOf(Stuck("x", "Gewicht", "Zum Gewicht fehlt die Zahl, zum Beispiel „72,8 kg“.")))) }
 
+    @Test fun stuck_entry_can_be_edited_and_retried() {
+        androidx.work.testing.WorkManagerTestInitHelper.initializeTestWorkManager(c)
+        // Ops.withEditedText übernimmt bearbeitete Felder je Operationstyp
+        assertEquals("72,8 kg", Ops.withEditedText(Ops.log("Gewicht", Kind.GEWICHT), " 72,8 kg ").getString("text"))
+        val editedNote = Ops.withEditedText(Ops.note("Alt", "Inhalt"), "Neu Inhalt", "Neuer Titel")
+        assertEquals("Neuer Titel", editedNote.getString("titel"))
+        assertEquals("Neu Inhalt", editedNote.getString("text"))
+        assertEquals("Neuer Name", Ops.withEditedText(JSONObject().put("op", "umbenennen").put("neu", "Alt"), "Neuer Name").getString("neu"))
+        assertEquals("72,9 kg", Ops.withEditedText(JSONObject().put("op", "bessern").put("neu", JSONObject().put("text", "72,8 kg")), "72,9 kg").getJSONObject("neu").getString("text"))
+
+        // Sync.retry bestätigt den alten Eintrag am Relay und reiht den korrigierten neu ein
+        var doneBody = ""
+        val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/v1/ops/done") { ex ->
+            doneBody = String(ex.requestBody.readBytes())
+            val body = """{"ok":true}""".toByteArray()
+            ex.sendResponseHeaders(200, body.size.toLong())
+            ex.responseBody.use { it.write(body) }
+        }
+        server.start()
+        try {
+            val local = Link("http://127.0.0.1:${server.address.port}", ByteArray(32) { 7 })
+            Store.connect(c, local)
+            val oldId = send(Ops.log("Gewicht", Kind.GEWICHT))
+            Store.update(c) { it.put("sent", true); true }
+            val orig = Store.opOf(c, oldId)!!
+            val newId = Sync.retry(c, oldId, Ops.withEditedText(orig, "72,8 kg"))
+            assertTrue(newId != oldId && doneBody.contains(oldId))
+            assertNull(Store.opOf(c, oldId))
+            assertEquals("72,8 kg", Store.opOf(c, newId)!!.getString("text"))
+            assertEquals(1, Store.unsent(c).size)
+        } finally {
+            server.stop(0)
+        }
+
+        // Compose UI: „Prüfen“ öffnet das Blatt, Ändern + „Erneut senden“ ruft retry auf
+        var retried: Pair<String, JSONObject>? = null
+        val stuckOp = Ops.log("Gewicht", Kind.GEWICHT)
+        val stuck = Stuck("st-1", "Gewicht", "Zum Gewicht fehlt die Zahl.")
+        ui.setContent { Look { Screen(Model(linked = true, stand = Instant.now(), stuck = listOf(stuck)), Actions(opOf = { stuckOp }, retry = { id, op -> retried = id to op }), now) } }
+        ui.waitForIdle()
+        ui.onNodeWithText("Prüfen").performClick()
+        ui.waitForIdle()
+        ui.onNodeWithContentDescription("Text").performTextInput(" 72,8 kg ")
+        ui.onNodeWithText("Erneut senden").performClick()
+        ui.runOnIdle {
+            assertEquals("st-1", retried!!.first)
+            assertTrue(retried!!.second.getString("text").contains("72,8 kg"))
+        }
+    }
+
     @Test fun connect_page() {
         var got = ""
         ui.setContent { Look { Screen(Model(), Actions(connect = { got = it; false })) } }
