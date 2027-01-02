@@ -141,6 +141,24 @@ fun PanelContent(p: Panel, m: Model, now: LocalDateTime, a: Actions, send: (JSON
                 if (hint == null) { if (p.to == null) send(Ops.note(title, text), "Angelegt: ${title.trim()}") else send(Ops.append(p.to.path, text), "Ergänzt: ${p.to.title}"); close() }
             }
         }
+        is Panel.EditNote -> {
+            var text by remember(p.note.path, p.note.text) { mutableStateOf(p.note.text) }
+            var hint by remember { mutableStateOf<String?>(null) }
+            Head2("Notiz bearbeiten", p.note.title)
+            Input(text, { text = it; hint = null }, "Text", Modifier.fillMaxWidth(), 12)
+            hint?.let { Small(it, Modifier.padding(top = 8.dp), Rot) }
+            Big("Speichern", Modifier.fillMaxWidth().padding(top = 14.dp)) {
+                hint = when {
+                    text.isBlank() -> "Da steht noch nichts."
+                    text.length > 16_000 -> "Das ist zu lang für das Handy."
+                    else -> null
+                }
+                if (hint == null) {
+                    if (text != p.note.text) send(Ops.replace(p.note.path, p.note.text, text), "Bearbeitet: ${p.note.title}")
+                    close()
+                }
+            }
+        }
         is Panel.OfLift -> {
             val l = p.all
             Head2(p.name, "In den letzten acht Wochen")

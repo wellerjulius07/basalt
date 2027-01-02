@@ -28,6 +28,10 @@ fn hash(key: Option<&[u8]>, data: &[u8]) -> Res<[u8; 32]> {
     ok(unsafe { BCryptHash(if key.is_some() { BCRYPT_HMAC_SHA256_ALG_HANDLE } else { BCRYPT_SHA256_ALG_HANDLE }, key, data, &mut o) })?;
     Ok(o)
 }
+/// SHA-256 als 64-stelliger Kleinbuchstaben-Hexstring (für konfliktsicheres Bearbeiten vom Handy)
+pub fn sha256_hex(data: &[u8]) -> Res<String> {
+    Ok(hash(None, data)?.iter().map(|b| format!("{b:02x}")).collect())
+}
 
 const ABC: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 fn b64(d: &[u8]) -> String {
@@ -469,8 +473,8 @@ impl Agent {
 
     fn apply(&mut self, l: &Link, id: &str, blob: &str) -> Res<String> {
         let op: Value = serde_json::from_slice(&open(&l.key, &format!("op:{id}"), blob)?).map_err(|_| "Der Eintrag ist beschädigt.")?;
-        // das Handy darf loggen, Aufgaben pflegen, Notizen anlegen und ergänzen; überschreiben und löschen nicht
-        if !matches!(op["op"].as_str(), Some("nachtragen" | "haken" | "verschieben" | "streichen" | "bessern" | "aufgabe" | "umbenennen" | "neu" | "anhaengen")) {
+        // das Handy darf loggen, Aufgaben pflegen, Notizen anlegen, ergänzen und konfliktsicher bearbeiten; löschen nicht
+        if !matches!(op["op"].as_str(), Some("nachtragen" | "haken" | "verschieben" | "streichen" | "bessern" | "aufgabe" | "umbenennen" | "neu" | "anhaengen" | "ersetzen")) {
             return Err("Das darf das Handy nicht.".into());
         }
         self.server.fresh()?;
@@ -626,6 +630,42 @@ mod tests {
     const TOKEN: &str = "x-hw0j9ndCYcnOLr_ypLwagaplMBsra9iaUCbs5LsKs";
     const KEY: &str = "YiBcH4-OFd3XVdhCDcuD0sOo_5YtzWBVEKxXUj7ieUY";
     const BLOB: &str = "CQkJCQkJCQkJCQkJYIDygfJWzNthcnDH5db9t4vc2fxqy9A";
+
+    #[test]
+    fn sha256_hex_matches_standard_vector() {
+        assert_eq!(sha256_hex(b"abc").unwrap(), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+        assert_eq!(sha256_hex(b"").unwrap(), "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+    }
+
+    #[test]
+    fn agent_apply_allows_ersetzen_and_rejects_stale_hash() {
+        let d = std::env::temp_dir().join(format!("basalt-sync-ersetzen-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let (home, notes) = (d.join("heim"), d.join("notizen"));
+        std::fs::create_dir_all(&home).unwrap();
+        std::fs::create_dir_all(&notes).unwrap();
+        let front = "---\ntyp: wissen\n---\n";
+        let body = "# Idee\nAlter Text\n";
+        std::fs::write(notes.join("Idee.md"), format!("{front}{body}")).unwrap();
+        std::fs::write(home.join("settings.json"), json!({"last": notes}).to_string()).unwrap();
+
+        let l = Link::new("https://example.workers.dev", [7; 32]).unwrap();
+        let mut a = Agent::new(home.clone());
+        let basis = sha256_hex(body.as_bytes()).unwrap();
+        let op1 = json!({"op": "ersetzen", "notiz": "Idee.md", "basis": basis, "text": "# Idee\nVom Handy bearbeitet\n"});
+        let blob1 = seal(&l.key, "op:op1", op1.to_string().as_bytes()).unwrap();
+        assert!(a.apply(&l, "op1", &blob1).unwrap().contains("Idee.md"));
+        assert_eq!(std::fs::read_to_string(notes.join("Idee.md")).unwrap(), format!("{front}# Idee\nVom Handy bearbeitet\n"));
+
+        // PC ändert die Notiz: alter Basis-Hash wird von Agent::apply abgewiesen (wird zu stuck)
+        std::fs::write(notes.join("Idee.md"), format!("{front}# Idee\nNeu vom PC geschrieben\n")).unwrap();
+        let mut a2 = Agent::new(home);
+        let op2 = json!({"op": "ersetzen", "notiz": "Idee.md", "basis": basis, "text": "# Idee\nVeraltet\n"});
+        let blob2 = seal(&l.key, "op:op2", op2.to_string().as_bytes()).unwrap();
+        assert!(a2.apply(&l, "op2", &blob2).unwrap_err().contains("inzwischen geändert"));
+        assert_eq!(std::fs::read_to_string(notes.join("Idee.md")).unwrap(), format!("{front}# Idee\nNeu vom PC geschrieben\n"));
+        let _ = std::fs::remove_dir_all(&d);
+    }
 
     #[test]
     fn only_safe_addresses() {

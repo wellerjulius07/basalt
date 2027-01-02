@@ -731,6 +731,27 @@ pub fn apply(v: &mut Vault, cfg: &Cfg, op: &Value, now: NaiveDateTime) -> Result
             let t = if s("abschnitt").is_empty() { format!("{}\n\n{add}\n", old.trim_end()) } else { into_section(old, &s("abschnitt"), &add) };
             Ok(save(v, &p, t)?.unwrap_or(format!("Ergänzt: {p}")))
         }
+        "ersetzen" => {
+            let p = find(v, &need("notiz")?)?;
+            let want = need("basis")?.to_lowercase();
+            if want.len() != 64 || !want.bytes().all(|b| b.is_ascii_hexdigit()) {
+                return Err("Der Prüfwert „basis“ ist ungültig.".into());
+            }
+            let new_body = op["text"].as_str().ok_or("Es fehlt „text“.")?;
+            let n = &v.notes[&p];
+            let front = &n.text[..n.meta.body];
+            let cur_body = &n.text[n.meta.body..];
+            let cur_hash = crate::sync::sha256_hex(cur_body.as_bytes())?;
+            let target_hash = crate::sync::sha256_hex(new_body.as_bytes())?;
+            if cur_hash == target_hash {
+                return Ok(format!("Schon aktuell: {p}"));
+            }
+            if cur_hash != want {
+                return Err("Die Notiz wurde am PC inzwischen geändert. Öffne sie neu, bevor du sie bearbeitest.".into());
+            }
+            let full = format!("{front}{new_body}");
+            Ok(save(v, &p, full)?.unwrap_or(format!("Bearbeitet: {p}")))
+        }
         "aendern" => {
             let (p, a) = (find(v, &need("notiz")?)?, op["alt"].as_str().filter(|a| !a.trim().is_empty()).ok_or("Es fehlt „alt“.")?);
             let old = &v.notes[&p].text;
@@ -1058,6 +1079,37 @@ mod tests {
         assert_eq!(std::fs::read_to_string(v.abs("A.md")).unwrap(), "drei eins\n- [x] Holz kaufen\n- [ ] Holz sägen\n- [x] Leim\n\nSchluss\n");
         assert!(entries(&v, &cfg).iter().any(|e| e.text == "Erledigt: Holz kaufen"));
         assert!(std::fs::read_to_string(v.abs("00 Inbox/Idee Rampe.md")).unwrap().contains("bereich: \"[[Kanu]]\""));
+        let _ = std::fs::remove_dir_all(&v.root);
+    }
+
+    #[test]
+    fn phone_replace_checks_base_hash_and_preserves_frontmatter() {
+        let front = "---\ntyp: wissen\nbereich: \"[[Studio]]\"\n---\n";
+        let orig_body = "# Blende\n\nOffene Blende macht den Hintergrund weich.\n";
+        let mut v = vault("ersetzen", &[("04 Wissen/Blende.md", &format!("{front}{orig_body}"))]);
+        let (cfg, now) = (Cfg::default(), day("2027-01-01").and_hms_opt(10, 0, 0).unwrap());
+        let orig_hash = crate::sync::sha256_hex(orig_body.as_bytes()).unwrap();
+
+        // Ungültiger oder fehlender basis-Hash wird abgewiesen
+        assert!(apply(&mut v, &cfg, &json!({"op": "ersetzen", "notiz": "04 Wissen/Blende.md", "basis": "kurz", "text": "x"}), now).unwrap_err().contains("ungültig"));
+        assert!(apply(&mut v, &cfg, &json!({"op": "ersetzen", "notiz": "04 Wissen/Blende.md", "text": "x"}), now).is_err());
+
+        // Passender Hash ersetzt nur den Body und lässt das Frontmatter unberührt
+        let edited_body = "# Blende\n\nOffene Blende (f/1.8) trennt Motiv und Hintergrund.\n";
+        let edit_op = json!({"op": "ersetzen", "notiz": "04 Wissen/Blende.md", "basis": orig_hash.to_uppercase(), "text": edited_body});
+        assert_eq!(apply(&mut v, &cfg, &edit_op, now), Ok("Bearbeitet: 04 Wissen/Blende.md".into()));
+        assert_eq!(std::fs::read_to_string(v.abs("04 Wissen/Blende.md")).unwrap(), format!("{front}{edited_body}"));
+
+        // Idempotente Wiederholung derselben Operation liefert Ok
+        assert_eq!(apply(&mut v, &cfg, &edit_op, now), Ok("Schon aktuell: 04 Wissen/Blende.md".into()));
+
+        // Veralteter Basis-Hash nach zwischenzeitlicher PC-Änderung wird sicher abgelehnt (kein Überschreiben)
+        let pc_body = "# Blende\n\nAm PC aktualisiert: f/1.4 für Portraits.\n";
+        save(&mut v, "04 Wissen/Blende.md", format!("{front}{pc_body}")).unwrap();
+        let stale_op = json!({"op": "ersetzen", "notiz": "04 Wissen/Blende.md", "basis": orig_hash, "text": "# Blende\n\nVeraltete Handy-Fassung.\n"});
+        let err = apply(&mut v, &cfg, &stale_op, now).unwrap_err();
+        assert!(err.contains("inzwischen geändert"), "{err}");
+        assert_eq!(std::fs::read_to_string(v.abs("04 Wissen/Blende.md")).unwrap(), format!("{front}{pc_body}"));
         let _ = std::fs::remove_dir_all(&v.root);
     }
 }

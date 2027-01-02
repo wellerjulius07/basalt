@@ -360,6 +360,46 @@ class HandyTest {
         ui.onNodeWithContentDescription("Trockenanzug flicken").performClick()
         ui.runOnIdle { assertEquals("Trockenanzug flicken", sent!!.getString("aufgabe")) }
     }
+    @Test fun note_edit_emits_optimistic_hash_replace_op() {
+        assertEquals("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", Ops.sha256("abc"))
+        assertEquals("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", Ops.sha256(""))
+
+        val target = notes[2]
+        val op = Ops.replace(target.path, target.text, target.text + " f/1.8")
+        assertEquals("ersetzen", op.getString("op"))
+        assertEquals(target.path, op.getString("notiz"))
+        assertEquals(Ops.sha256(target.text), op.getString("basis"))
+        assertEquals(target.text + " f/1.8", op.getString("text"))
+
+        // Queueing + Konfliktmeldung vom PC (haengt) funktioniert ohne Absturz und zeigt den Notiztitel
+        Store.connect(c, seven)
+        val id = Store.add(c, op)
+        assertEquals(1, Store.model.value.waiting)
+        val conflict = stand().put("haengt", org.json.JSONArray().put(JSONObject().put("id", id).put("grund", "Die Notiz wurde am PC inzwischen geändert.")))
+        Store.stand(c, 1, conflict)
+        assertEquals(1, Store.model.value.stuck.size)
+        assertEquals("Blende", Store.model.value.stuck[0].text)
+        assertTrue(Store.model.value.stuck[0].reason.contains("inzwischen geändert"))
+
+        // UI-Ablauf: Reader -> Bearbeiten -> Text ändern -> Speichern sendet op: ersetzen mit Original-Basis-Hash
+        var sent: JSONObject? = null
+        ui.setContent { Look { Screen(Store.model.value, Actions(send = { sent = it; "op-edit" }), now, 4, notes = notes, reading = target.path) } }
+        ui.waitForIdle()
+        ui.onNodeWithText("Bearbeiten").performClick()
+        ui.waitForIdle()
+        ui.onNodeWithText("Notiz bearbeiten").assertExists()
+        ui.onNodeWithContentDescription("Text").performTextInput("Zusatz ")
+        ui.waitForIdle()
+        ui.onNodeWithText("Speichern").performClick()
+        ui.runOnIdle {
+            assertNotNull(sent)
+            assertEquals("ersetzen", sent!!.getString("op"))
+            assertEquals(target.path, sent!!.getString("notiz"))
+            assertEquals(Ops.sha256(target.text), sent!!.getString("basis"))
+            assertTrue(sent!!.getString("text").contains("Zusatz"))
+            assertTrue(sent!!.getString("text").contains(target.text))
+        }
+    }
     @Test fun lifts_from_text() {
         fun e(k: Long, t: String) = Entry(d.minusDays(k), "18:00", Kind.TRAINING, t)
         val log = listOf(e(9, "Bankdrücken 80 kg 3x5"), e(5, "Kreuzheben: 120kg 5x3"), e(2, "bankdrücken 82,5 kg 3x5"), e(1, "Legday 60 min"), e(1, "72 kg"), Entry(d, "1", Kind.NOTIZ, "Koffer 20 kg"))
