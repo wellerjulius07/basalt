@@ -24,8 +24,9 @@ impl App {
         let mut v: Vec<(f32, Item)> = vec![];
         if mode == PickMode::Commands {
             for (c, n, key) in COMMANDS.iter().filter(|c| c.0 != C::Palette) {
-                if let Some((s, hits)) = search::fuzzy(q, n) {
-                    v.push((s, Item { name: n.to_string(), sub: key.map(|(m, k)| key_text(m, k)).unwrap_or_default(), dot: None, hits, act: Some(Act::Run(*c)), path: String::new() }));
+                let label = crate::i18n::command_name(self.cfg.lang, *c, *n);
+                if let Some((s, hits)) = search::fuzzy(q, label) {
+                    v.push((s, Item { name: label.to_string(), sub: key.map(|(m, k)| key_text(m, k)).unwrap_or_default(), dot: None, hits, act: Some(Act::Run(*c)), path: String::new() }));
                 }
             }
         } else {
@@ -241,7 +242,7 @@ impl App {
                     }
                 }
                 Dialog::Settings => {
-                    title(ui, "Einstellungen");
+                    title(ui, crate::i18n::pick(self.cfg.lang, "Einstellungen", "Settings"));
                     let h = ctx.content_rect().height() - 130.0;
                     ScrollArea::vertical().max_height(h).min_scrolled_height(h).show(ui, |ui| self.settings(ui));
                 }
@@ -302,6 +303,8 @@ impl App {
     fn settings(&mut self, ui: &mut Ui) {
         let p = self.pal;
         let ctx = ui.ctx().clone();
+        let lang = self.cfg.lang;
+        let tr = |de: &'static str, en: &'static str| crate::i18n::pick(lang, de, en);
         let (mut re, mut any) = (false, false);
         let mut share = None;
         let mut save_skip: Option<String> = None;
@@ -313,11 +316,15 @@ impl App {
             });
         };
         let c = &mut self.cfg;
-        line(ui, "Farbwelt", &mut |ui| {
-            re |= ui.selectable_value(&mut c.dark, true, "Dunkel").clicked();
-            re |= ui.selectable_value(&mut c.dark, false, "Hell").clicked();
+        line(ui, tr("Sprache", "Language"), &mut |ui| {
+            any |= ui.selectable_value(&mut c.lang, crate::i18n::Lang::De, "Deutsch").clicked();
+            any |= ui.selectable_value(&mut c.lang, crate::i18n::Lang::En, "English").clicked();
         });
-        line(ui, "Akzentfarbe", &mut |ui| {
+        line(ui, tr("Farbwelt", "Theme"), &mut |ui| {
+            re |= ui.selectable_value(&mut c.dark, true, tr("Dunkel", "Dark")).clicked();
+            re |= ui.selectable_value(&mut c.dark, false, tr("Hell", "Light")).clicked();
+        });
+        line(ui, tr("Akzentfarbe", "Accent color"), &mut |ui| {
             for (i, (n, ..)) in ACCENTS.iter().enumerate() {
                 let (r, s) = ui.allocate_exact_size(Vec2::splat(28.0), Sense::click());
                 let col = Pal::new(c.dark, i).accent;
@@ -331,29 +338,37 @@ impl App {
                 }
             }
         });
-        line(ui, "Textgröße", &mut |ui| any |= ui.add(egui::Slider::new(&mut c.size, 10.0..=30.0).step_by(1.0)).changed());
-        line(ui, "Lesbare Zeilenbreite", &mut |ui| any |= ui.checkbox(&mut c.narrow, "auf 700 Punkte begrenzen").changed());
-        line(ui, "Notizen öffnen", &mut |ui| {
-            any |= ui.selectable_value(&mut c.read, false, "zum Schreiben").clicked();
-            any |= ui.selectable_value(&mut c.read, true, "zum Lesen").clicked();
+        line(ui, tr("Textgröße", "Font size"), &mut |ui| any |= ui.add(egui::Slider::new(&mut c.size, 10.0..=30.0).step_by(1.0)).changed());
+        line(ui, tr("Lesbare Zeilenbreite", "Readable line width"), &mut |ui| any |= ui.checkbox(&mut c.narrow, tr("auf 700 Punkte begrenzen", "limit to 700 px")).changed());
+        line(ui, tr("Notizen öffnen", "Open notes"), &mut |ui| {
+            any |= ui.selectable_value(&mut c.read, false, tr("zum Schreiben", "for editing")).clicked();
+            any |= ui.selectable_value(&mut c.read, true, tr("zum Lesen", "for reading")).clicked();
         });
-        line(ui, "Vor dem Löschen", &mut |ui| any |= ui.checkbox(&mut c.ask, "nachfragen").changed());
+        line(ui, tr("Vor dem Löschen", "Before deleting"), &mut |ui| any |= ui.checkbox(&mut c.ask, tr("nachfragen", "ask for confirmation")).changed());
         ui.add_space(8.0);
-        head(ui, "Tagesnotizen und Vorlagen", &p);
-        for (i, (t, s, h)) in [("Ordner der Tagesnotizen", &mut c.daily_dir, "Hauptordner"), ("Datumsformat", &mut c.daily_fmt, "YYYY-MM-DD"), ("Vorlage für Tagesnotizen", &mut c.daily_tpl, "keine"), ("Ordner der Vorlagen", &mut c.tpl_dir, "Vorlagen")].into_iter().enumerate() {
+        head(ui, tr("Tagesnotizen und Vorlagen", "Daily notes and templates"), &p);
+        for (i, (t, s, h)) in [
+            (tr("Ordner der Tagesnotizen", "Daily notes folder"), &mut c.daily_dir, tr("Hauptordner", "Vault root")),
+            (tr("Datumsformat", "Date format"), &mut c.daily_fmt, "YYYY-MM-DD"),
+            (tr("Vorlage für Tagesnotizen", "Daily note template"), &mut c.daily_tpl, tr("keine", "none")),
+            (tr("Ordner der Vorlagen", "Templates folder"), &mut c.tpl_dir, tr("Vorlagen", "Templates")),
+        ]
+        .into_iter()
+        .enumerate()
+        {
             line(ui, t, &mut |ui| any |= field(ui, s, h, &p, Id::unique(("einstellung", i))).changed());
         }
         ui.add_space(8.0);
-        head(ui, "Handy", &p);
+        head(ui, tr("Handy", "Mobile"), &p);
         match sync::Link::load(&self.home) {
             None => {
-                ui.label(RichText::new("Noch nicht verbunden. Die Zwischenstation richtet einrichten.ps1 im Ordner relay ein.").color(p.muted));
+                ui.label(RichText::new(tr("Noch nicht verbunden. Die Zwischenstation richtet einrichten.ps1 im Ordner relay ein.", "Not connected yet. Set up the relay with einrichten.ps1 in the relay folder.")).color(p.muted));
             }
             Some(l) => {
                 let id = Id::unique("handy-code");
                 let mut show = ui.data(|d| d.get_temp(id).unwrap_or(false));
                 ui.horizontal(|ui| {
-                    if ui.button(if show { "Code verbergen" } else { "Handy verbinden" }).clicked() {
+                    if ui.button(if show { tr("Code verbergen", "Hide code") } else { tr("Handy verbinden", "Connect phone") }).clicked() {
                         show = !show;
                         ui.data_mut(|d| d.insert_temp(id, show));
                     }
@@ -365,8 +380,8 @@ impl App {
                         code(ui, &l.url());
                         ui.add_space(10.0);
                         ui.vertical(|ui| {
-                            ui.label("Mit der Kamera vom Handy ansehen und dem Link folgen.");
-                            ui.label(RichText::new("Der Code ist wie ein Passwort: Wer ihn hat, sieht deinen Tag und kann loggen.").color(p.muted));
+                            ui.label(tr("Mit der Kamera vom Handy ansehen und dem Link folgen.", "Scan with your phone camera and follow the link."));
+                            ui.label(RichText::new(tr("Der Code ist wie ein Passwort: Wer ihn hat, sieht deinen Tag und kann loggen.", "Treat this code like a password: anyone with it can view your day and add logs.")).color(p.muted));
                         });
                     });
                 }
@@ -374,11 +389,18 @@ impl App {
         }
         if let Some(l) = sync::Link::load(&self.home) {
             ui.add_space(8.0);
-            head(ui, "Notizen aufs Handy", &p);
+            head(ui, tr("Notizen aufs Handy", "Notes on phone"), &p);
             let hint = if l.has_skip() {
-                format!("Nur angehakte Bereiche gehen verschlüsselt hinaus. Notizen, Aufgaben und Fristen mit {} bleiben hier; Kalender und eigene Logs gehen mit.", l.words())
+                match lang {
+                    crate::i18n::Lang::De => format!("Nur angehakte Bereiche gehen verschlüsselt hinaus. Notizen, Aufgaben und Fristen mit {} bleiben hier; Kalender und eigene Logs gehen mit.", l.words()),
+                    crate::i18n::Lang::En => format!("Only checked areas are synced encrypted. Notes, tasks, and deadlines matching {} stay on this PC; calendar and logs still sync.", l.words()),
+                }
             } else {
-                "Nur angehakte Bereiche gehen verschlüsselt hinaus. Filterwörter halten passende Notizen, Aufgaben und Fristen am PC; Kalender und eigene Logs gehen mit.".into()
+                tr(
+                    "Nur angehakte Bereiche gehen verschlüsselt hinaus. Filterwörter halten passende Notizen, Aufgaben und Fristen am PC; Kalender und eigene Logs gehen mit.",
+                    "Only checked areas are synced encrypted. Exclusion words keep matching notes, tasks, and deadlines on this PC; calendar and logs still sync.",
+                )
+                .into()
             };
             ui.label(RichText::new(hint).size(12.5).color(p.muted));
             ui.add_space(4.0);
@@ -394,19 +416,19 @@ impl App {
             let skip_id = Id::unique("handy-ohne-text");
             let mut draft = ui.data(|d| d.get_temp::<String>(skip_id)).unwrap_or_else(|| l.skip_words().join(", "));
             let mut apply_skip = false;
-            line(ui, "Filterwörter (ohne)", &mut |ui| {
+            line(ui, tr("Filterwörter (ohne)", "Exclusion words"), &mut |ui| {
                 let w = (ui.available_width() - 105.0).max(120.0);
                 let resp = Frame::new()
                     .fill(p.raised)
                     .corner_radius(9)
                     .inner_margin(Margin::symmetric(10, 7))
-                    .show(ui, |ui| ui.add(TextEdit::singleline(&mut draft).id(Id::unique("handy-ohne-feld")).hint_text("z. B. privat, vertraulich").frame(Frame::NONE).margin(Margin::ZERO).desired_width(w)))
+                    .show(ui, |ui| ui.add(TextEdit::singleline(&mut draft).id(Id::unique("handy-ohne-feld")).hint_text(tr("z. B. privat, vertraulich", "e.g. private, confidential")).frame(Frame::NONE).margin(Margin::ZERO).desired_width(w)))
                     .inner;
                 let dirty = sync::parse_skip(&draft).as_slice() != l.skip_words();
                 if dirty && resp.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
                     apply_skip = true;
                 }
-                if ui.add_enabled(dirty, egui::Button::new("Speichern")).clicked() {
+                if ui.add_enabled(dirty, egui::Button::new(tr("Speichern", "Save"))).clicked() {
                     apply_skip = true;
                 }
             });
@@ -418,7 +440,7 @@ impl App {
             }
         }
         ui.add_space(8.0);
-        ui.label(RichText::new("Fenster insgesamt größer oder kleiner: Strg und + oder −").size(12.5).color(p.faint));
+        ui.label(RichText::new(tr("Fenster insgesamt größer oder kleiner: Strg und + oder −", "Zoom window in or out: Ctrl + or −")).size(12.5).color(p.faint));
         if let Some((a, on)) = share {
             if let Err(e) = sync::share(&self.home, &a, on) {
                 self.toast(e, true);
@@ -427,7 +449,7 @@ impl App {
         if let Some(raw) = save_skip {
             let words = sync::parse_skip(&raw);
             match sync::set_skip(&self.home, &words) {
-                Ok(()) => self.toast(if words.is_empty() { "Filterwörter geleert." } else { "Filterwörter gespeichert." }, false),
+                Ok(()) => self.toast(if words.is_empty() { tr("Filterwörter geleert.", "Exclusion words cleared.") } else { tr("Filterwörter gespeichert.", "Exclusion words saved.") }, false),
                 Err(e) => self.toast(e, true),
             }
         }

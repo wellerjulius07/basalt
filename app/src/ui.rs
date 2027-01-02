@@ -120,6 +120,8 @@ impl App {
 
     fn top(&mut self, ui: &mut Ui, bar: Rect, acts: &mut Vec<Act>) {
         let p = self.pal;
+        let lang = self.cfg.lang;
+        let tr = |de: &'static str, en: &'static str| crate::i18n::pick(lang, de, en);
         let wide = bar.width() > 1430.0;
         let lay = self.cfg.layout;
         let mut l = at(ui, bar.shrink2(vec2(12.0, 10.0)), "kopf-links");
@@ -127,7 +129,7 @@ impl App {
         l.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 2.0;
             ui.spacing_mut().interact_size.y = 30.0;
-            if lay != 4 && icon(ui, ico::SIDEBAR_SIMPLE, "Linke Leiste", self.show_left[lay], &p).clicked() {
+            if lay != 4 && icon(ui, ico::SIDEBAR_SIMPLE, tr("Linke Leiste", "Left sidebar"), self.show_left[lay], &p).clicked() {
                 acts.push(Act::Run(C::Left));
             }
             let short = |v: &str| std::path::Path::new(v).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or(v.into());
@@ -143,7 +145,11 @@ impl App {
                     }
                 }
                 ui.separator();
-                for (c, t) in [(C::OpenVault, "Anderen Ordner öffnen …"), (C::Reveal, "Im Explorer zeigen"), (C::Settings, "Einstellungen")] {
+                for (c, t) in [
+                    (C::OpenVault, tr("Anderen Ordner öffnen …", "Open another folder …")),
+                    (C::Reveal, tr("Im Explorer zeigen", "Show in Explorer")),
+                    (C::Settings, tr("Einstellungen", "Settings")),
+                ] {
                     if ui.button(t).clicked() {
                         acts.push(Act::Run(c));
                         ui.close();
@@ -153,7 +159,7 @@ impl App {
             if let Some(v) = other {
                 self.load(v.into());
             }
-            for (b, i, t, c) in [(true, ico::ARROW_LEFT, "Zurück", C::Back), (false, ico::ARROW_RIGHT, "Vorwärts", C::Forward)] {
+            for (b, i, t, c) in [(true, ico::ARROW_LEFT, tr("Zurück", "Back"), C::Back), (false, ico::ARROW_RIGHT, tr("Vorwärts", "Forward"), C::Forward)] {
                 let can = self.can(b);
                 if ui.add_enabled_ui(can, |ui| icon(ui, i, t, false, &p)).inner.clicked() && can {
                     acts.push(Act::Run(c));
@@ -167,10 +173,11 @@ impl App {
         let slide = ui.ctx().animate_value_with_time(Id::unique("anordnung"), lay as f32, 0.18);
         let knob = Rect::from_min_size(r.min + vec2(3.0 + slide * w, 3.0), vec2(w, 30.0));
         ui.painter().rect_filled(knob, 10, p.accent);
-        for (i, (ic, name, tip)) in LAYOUTS.iter().enumerate() {
+        for (i, (ic, de_name, de_tip)) in LAYOUTS.iter().enumerate() {
+            let (name, tip) = crate::i18n::layout_info(lang, i, *de_name, *de_tip);
             let b = Rect::from_min_size(r.min + vec2(3.0 + i as f32 * w, 3.0), vec2(w, 30.0));
             let s = ui.interact(b, Id::unique(("anordnung", i)), Sense::click()).on_hover_cursor(CursorIcon::PointingHand);
-            s.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, i == lay, *name));
+            s.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, i == lay, name));
             let c = if i == lay { p.on_accent() } else if s.hovered() { p.text } else { p.muted };
             let t = if wide { format!("{ic} {name}") } else { ic.to_string() };
             ui.painter().text(b.center(), Align2::CENTER_CENTER, t, if wide { theme::semi(13.0) } else { theme::sans(17.0) }, c);
@@ -182,12 +189,12 @@ impl App {
         rr.with_layout(Layout::right_to_left(Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 2.0;
             for (i, t, c) in [
-                (ico::GEAR_SIX, "Einstellungen (Strg+,)", C::Settings),
-                (if p.dark { ico::SUN } else { ico::MOON }, "Hell oder dunkel", C::Theme),
-                (ico::COMMAND, "Alle Befehle (Strg+P)", C::Palette),
-                (ico::CALENDAR_BLANK, "Heutige Tagesnotiz", C::Daily),
-                (ico::MAGNIFYING_GLASS, "Notiz schnell öffnen (Strg+O)", C::Switcher),
-                (ico::NOTE_PENCIL, "Neue Notiz (Strg+N)", C::NewNote),
+                (ico::GEAR_SIX, tr("Einstellungen (Strg+,)", "Settings (Ctrl+,)"), C::Settings),
+                (if p.dark { ico::SUN } else { ico::MOON }, tr("Hell oder dunkel", "Light or dark theme"), C::Theme),
+                (ico::COMMAND, tr("Alle Befehle (Strg+P)", "All commands (Ctrl+P)"), C::Palette),
+                (ico::CALENDAR_BLANK, tr("Heutige Tagesnotiz", "Today's daily note"), C::Daily),
+                (ico::MAGNIFYING_GLASS, tr("Notiz schnell öffnen (Strg+O)", "Quick open note (Ctrl+O)"), C::Switcher),
+                (ico::NOTE_PENCIL, tr("Neue Notiz (Strg+N)", "New note (Ctrl+N)"), C::NewNote),
             ] {
                 if icon(ui, i, t, false, &p).clicked() {
                     acts.push(Act::Run(c));
