@@ -151,8 +151,13 @@ fn scan(t: &str, base: usize, sty: &Sty, out: &mut Vec<Seg>, depth: u8) {
             }
             b'h' if (rest.starts_with("https://") || rest.starts_with("http://")) && !prev.is_some_and(char::is_alphanumeric) => {
                 let mut n = rest.find(|c: char| c.is_whitespace() || matches!(c, '<' | '>' | '"')).unwrap_or(rest.len());
-                while rest[..n].ends_with(['.', ',', ')', ';', ':', '!', '?']) {
-                    n -= 1;
+                loop {
+                    let s = &rest[..n];
+                    if s.ends_with(['.', ',', ';', ':', '!', '?']) || (s.ends_with(')') && s.matches(')').count() > s.matches('(').count()) {
+                        n -= 1;
+                    } else {
+                        break;
+                    }
                 }
                 push(out, base + i..base + i + n, Sty { link: Some(Link::Url(rest[..n].into())), ..sty.clone() });
                 i += n;
@@ -489,18 +494,25 @@ pub fn plain(l: &str) -> String {
 pub fn count_words(t: &str) -> usize {
     let mut n = 0;
     let mut inw = false;
-    for c in t.chars() {
+    let mut prev_digit = false;
+    let mut it = t.chars().peekable();
+    while let Some(c) = it.next() {
         let cjk = matches!(c as u32, 0x3040..=0x30FF | 0x3400..=0x9FFF | 0xF900..=0xFAFF);
         if cjk {
             n += 1;
             inw = false;
+            prev_digit = false;
         } else if c.is_alphanumeric() || (inw && matches!(c, '-' | '\'' | '’')) {
             if !inw {
                 n += 1;
             }
             inw = true;
-        } else if !(inw && matches!(c, '.' | ',') && t.is_empty()) {
+            prev_digit = c.is_ascii_digit();
+        } else if inw && prev_digit && matches!(c, '.' | ',') && it.peek().is_some_and(char::is_ascii_digit) {
+            prev_digit = false;
+        } else {
             inw = false;
+            prev_digit = false;
         }
     }
     n
@@ -784,5 +796,17 @@ mod tests {
         assert!(matches!(&b[2], Block::Table(r, _) if r.len()==2));
         assert!(matches!(&b[4], Block::Embed(t, Some(w)) if t=="p.png" && *w==200.0));
         assert_eq!(count_words("Hallo Welt, e-mail 日本"), 5);
+        assert_eq!(count_words("Gewicht 72,8 kg und 1.234,56 Euro"), 6);
+        assert_eq!(count_words("Version 3.14."), 2);
+        assert_eq!(count_words("a,b c.d"), 4);
+    }
+    #[test]
+    fn bare_urls_preserve_balanced_parens() {
+        let urls = |t: &str| -> Vec<String> {
+            inline(t).into_iter().filter_map(|s| match s.s.link { Some(Link::Url(u)) => Some(u), _ => None }).collect()
+        };
+        assert_eq!(urls("Siehe https://en.wikipedia.org/wiki/Rust_(programming_language)."), ["https://en.wikipedia.org/wiki/Rust_(programming_language)"]);
+        assert_eq!(urls("(https://en.wikipedia.org/wiki/Rust_(programming_language))"), ["https://en.wikipedia.org/wiki/Rust_(programming_language)"]);
+        assert_eq!(urls("(https://example.com/a)."), ["https://example.com/a"]);
     }
 }
