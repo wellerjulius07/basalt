@@ -87,6 +87,7 @@ class Actions(
     val cancel: () -> Unit = {},
     val refresh: suspend () -> Unit = {},
     val pin: () -> Unit = {},
+    val pinNote: (String) -> Unit = {},
     val update: () -> Unit = {},
     val health: () -> List<Check> = { emptyList() },
     val test: () -> Unit = {},
@@ -112,7 +113,7 @@ fun LocalDate.show(f: String): String = format(DateTimeFormatter.ofPattern(f, DE
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun Screen(m: Model, a: Actions, now: LocalDateTime = LocalDateTime.now(), start: Int = 0, first: Panel? = null, settings: Boolean = false, notes: List<Note> = emptyList(), reading: String? = null) {
+fun Screen(m: Model, a: Actions, now: LocalDateTime = LocalDateTime.now(), start: Int = 0, first: Panel? = null, settings: Boolean = false, notes: List<Note> = emptyList(), reading: String? = null, pinned: Set<String> = emptySet()) {
     Box(Modifier.fillMaxSize().background(Raum)) {
         if (!m.linked) return@Box Connect(a)
         var tab by rememberSaveable { mutableIntStateOf(start) }
@@ -143,7 +144,7 @@ fun Screen(m: Model, a: Actions, now: LocalDateTime = LocalDateTime.now(), start
                         1 -> item("aufgaben") { Tasks(m, now.toLocalDate(), send, say, a, open) }
                         2 -> item("log") { Logs(m, now.toLocalDate(), open) }
                         3 -> item("woche") { Week(m, now.toLocalDate(), open) }
-                        else -> item("notizen") { NoteList(notes, now.toLocalDate()) { read = listOf(it.path) } }
+                        else -> item("notizen") { NoteList(notes, now.toLocalDate(), pinned, a.pinNote) { read = listOf(it.path) } }
                     }
                 }
             }
@@ -151,7 +152,7 @@ fun Screen(m: Model, a: Actions, now: LocalDateTime = LocalDateTime.now(), start
         }
         // ein Knopf für alles, was hineingeht
         Box(Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 16.dp, bottom = 80.dp).size(56.dp).clip(RoundedCornerShape(18.dp)).background(Glut).clickable(role = Role.Button) { panel = when (tab) { 1 -> Panel.Log(Kind.AUFGABE); 4 -> Panel.NewNote(); else -> Panel.Log() } }.semantics { contentDescription = when (tab) { 1 -> "Neue Aufgabe"; 4 -> "Neue Notiz"; else -> "Loggen" } }, Alignment.Center) { Sign(Ico.PLUS, Dunkel, 25.sp) }
-        read.lastOrNull()?.let { p -> notes.find { it.path == p } }?.let { n -> Reader(n, notes, m.tasks, { t -> send(Ops.tick(t, true), "Erledigt: ${t.short}") }, { read = read + it.path }, { panel = Panel.NewNote(n) }) { read = read.dropLast(1) } }
+        read.lastOrNull()?.let { p -> notes.find { it.path == p } }?.let { n -> Reader(n, notes, m.tasks, { t -> send(Ops.tick(t, true), "Erledigt: ${t.short}") }, { read = read + it.path }, { panel = Panel.NewNote(n) }, { read = read.dropLast(1) }, n.path in pinned) { a.pinNote(n.path) } }
         AnimatedVisibility(snack != null, Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(start = 16.dp, end = 88.dp, bottom = 80.dp), fadeIn(), fadeOut()) {
             val s = snack ?: return@AnimatedVisibility
             Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(18.dp)).background(Feld).padding(start = 16.dp, end = 4.dp).semantics { liveRegion = LiveRegionMode.Polite }, verticalAlignment = Alignment.CenterVertically) {

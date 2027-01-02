@@ -73,6 +73,7 @@ class MainActivity : ComponentActivity() {
             cancel = { Store.clock(this, null); clockChanged() },
             refresh = { withContext(Dispatchers.IO) { Sync.run(applicationContext); Update.look(applicationContext, true) } },
             pin = { if (!DayWidget.pin(this)) say("Halte den Startbildschirm gedrückt und wähle dort „Widgets“.") },
+            pinNote = { Notes.togglePin(this, it) },
             update = { say("Lädt die neue Fassung …"); lifecycleScope.launch(Dispatchers.IO) { Update.install(applicationContext)?.let { t -> withContext(Dispatchers.Main) { say(t) } } } },
             health = { Remind.health(this) },
             test = { if (Remind.allowed(this)) { Remind.test(this); say("In einer Minute sollte sich Basalt melden.") } else say("Erst Benachrichtigungen erlauben.") },
@@ -80,13 +81,14 @@ class MainActivity : ComponentActivity() {
         setContent {
             val m by Store.model.collectAsState()
             val notes by Notes.all.collectAsState()
+            val pinned by Notes.pinned.collectAsState()
             Look(m.set.theme) {
                 var now by remember { mutableStateOf(LocalDateTime.now()) }
                 // Uhr für „in 20 Minuten“ und den Tageswechsel
                 LaunchedEffect(m.clock) { while (true) { now = LocalDateTime.now(); delay(20_000) } }
                 if (locked) Box(Modifier.fillMaxSize().background(Raum), Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp)) { Title("Basalt ist gesperrt"); Big("Entsperren", on = ::unlock) }
-                } else Screen(m, a, now, notes = notes)
+                } else Screen(m, a, now, notes = notes, pinned = pinned)
                 ask?.let { l -> Ask(l.base.removePrefix("https://"), m.linked, yes = { ask = null; Store.connect(this, l); Sync.regularly(this); Sync.soon(this, true); DayWidget.preview(this) }, no = { ask = null }) }
             }
         }
