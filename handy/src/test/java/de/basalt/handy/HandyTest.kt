@@ -337,6 +337,11 @@ class HandyTest {
         assertEquals("hqphoxltt-ll", blocks(notes[0].text).joinToString("") { "${it.kind}" })
         assertEquals("Training ist mittwochs, in der Vereinsnotiz, Pegel, x y", plain("Training ist **mittwochs**, in [[Verein|der Vereinsnotiz]], [Pegel](https://a.de), `x` *y*"))
         assertEquals("a*b*c 3 * 4 snake_case", plain("a*b*c 3 * 4 snake_case"))
+        assertEquals("Wichtiger Hinweis", plain("==Wichtiger Hinweis=="))
+        assertEquals("cc", blocks("~~~kt\n# kein Titel\n```nested\n~~~").joinToString("") { "${it.kind}" })
+        // Unicode-Kleinschreibung (İ -> i + Combining Dot) darf bei der Fundstelle nicht abstürzen
+        val unicodeNote = Note("Unicode.md", "Studio", 1_798_600_000, "\u0130".repeat(80) + " Treffer")
+        assertEquals(listOf("Unicode"), Notes.find(listOf(unicodeNote), "treffer").map { it.first.title })
         assertEquals(listOf("Verein", "Boot & Verein"), Notes.find(notes, "verein").map { it.first.title }.sorted().reversed())
         assertEquals(listOf("Blende"), Notes.find(notes, "hintergrund WEICH").map { it.first.title })
         assertTrue(Notes.find(notes, "gibtsnicht").isEmpty() && Notes.find(notes, " ").isEmpty())
