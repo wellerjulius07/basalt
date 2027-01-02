@@ -382,7 +382,7 @@ class HandyTest {
                     now,
                     4,
                     notes = notes,
-                    reading = notes[0].path,
+                    reading = notes[2].path,
                     pinned = pinnedState.value,
                 )
             }
@@ -391,13 +391,13 @@ class HandyTest {
         ui.onNodeWithText("Pinnen").performClick()
         ui.waitForIdle()
         ui.onNodeWithText("Lösen").assertExists()
-        assertEquals(setOf(notes[0].path), pinnedState.value)
+        assertEquals(setOf(notes[2].path), pinnedState.value)
 
         // Zurück in die Notizliste: „Gepinnt“-Abschnitt sichtbar
         ui.onNodeWithContentDescription("Zurück").performClick()
         ui.waitForIdle()
         ui.onNodeWithText("Gepinnt").assertExists()
-        ui.onNodeWithText("Boot & Verein").assertExists()
+        ui.onNodeWithText("Blende").assertExists()
     }
     @Test fun lifts_from_text() {
         fun e(k: Long, t: String) = Entry(d.minusDays(k), "18:00", Kind.TRAINING, t)
