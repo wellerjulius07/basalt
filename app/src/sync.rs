@@ -209,6 +209,10 @@ impl Link {
             (c, _) => Err(format!("Die Zwischenstation antwortet mit Fehler {c}.")),
         }
     }
+    /// Löscht alle verschlüsselten Einträge, Stände und Metadaten in der Zwischenstation.
+    pub fn wipe(&self) -> Res<()> {
+        self.call("DELETE", "/v1/all", None).map(|_| ())
+    }
 }
 
 /// Für das Einrichten: legt bei Bedarf einen Schlüssel an und nennt den Prüfwert des Zugangs. Der Schlüssel selbst bleibt hier.
@@ -216,6 +220,13 @@ pub fn token_hash(home: &Path, fresh: bool) -> Res<String> {
     let f = home.join("handy.json");
     let mut j = read(&f);
     if fresh || j["schluessel"].as_str().and_then(unb64).is_none_or(|k| k.len() != 32) {
+        if fresh {
+            // Best-effort: alten Stand auf der Zwischenstation leeren, solange der alte Zugang noch gilt
+            if let Some(old) = Link::load(home) {
+                let _ = old.wipe();
+            }
+            let _ = std::fs::remove_file(home.join("handy-stand.json"));
+        }
         j["schluessel"] = json!(b64(&random::<32>()?));
         write(&f, &j)?;
     }
@@ -649,6 +660,60 @@ mod tests {
         let l = Link::load(&d).unwrap();
         assert!(!l.has_skip());
         assert_eq!(l.areas, ["Kanu"]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn reset_wipes_relay_and_clears_local_sync_state() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+
+        let spawn_once = |status: &'static str, body: &'static str| -> (u16, std::thread::JoinHandle<String>) {
+            let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+            let port = listener.local_addr().unwrap().port();
+            let handle = std::thread::spawn(move || {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut buf = [0u8; 4096];
+                let n = stream.read(&mut buf).unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]).into_owned();
+                let resp = format!("HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+                let _ = stream.write_all(resp.as_bytes());
+                req
+            });
+            (port, handle)
+        };
+
+        let d = std::env::temp_dir().join(format!("basalt-sync-reset-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let old_hash = token_hash(&d, true).unwrap();
+        let (port, handle) = spawn_once("200 OK", r#"{"ok":true}"#);
+        let base = format!("http://127.0.0.1:{port}");
+        set_base(&d, &base).unwrap();
+        share(&d, "Kanu", true).unwrap();
+        set_skip(&d, &["privat".into()]).unwrap();
+        let old_token = Link::load(&d).unwrap().token;
+        std::fs::write(d.join("handy-stand.json"), r#"{"erledigt":["x"],"handy":123}"#).unwrap();
+
+        let new_hash = token_hash(&d, true).unwrap();
+        let got = handle.join().unwrap();
+        assert!(got.starts_with("DELETE /v1/all "), "{got}");
+        assert!(got.contains(&format!("Authorization: Bearer {old_token}")), "{got}");
+        assert_ne!(old_hash, new_hash);
+        assert!(!d.join("handy-stand.json").exists());
+        let l = Link::load(&d).unwrap();
+        assert_eq!(l.base, base);
+        assert_eq!(l.areas, ["Kanu"]);
+        assert_eq!(l.skip_words().to_vec(), ["privat"]);
+
+        // Auch wenn die Zwischenstation mit Fehler antwortet, klappt der Wechsel
+        let (port2, handle2) = spawn_once("500 Internal Server Error", r#"{"error":"boom"}"#);
+        set_base(&d, &format!("http://127.0.0.1:{port2}")).unwrap();
+        std::fs::write(d.join("handy-stand.json"), r#"{"fehler":"alt"}"#).unwrap();
+        let rotated = token_hash(&d, true).unwrap();
+        let _ = handle2.join().unwrap();
+        assert_ne!(rotated, new_hash);
+        assert!(!d.join("handy-stand.json").exists());
         let _ = std::fs::remove_dir_all(&d);
     }
 
