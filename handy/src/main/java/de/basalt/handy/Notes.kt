@@ -59,9 +59,29 @@ data class Note(val path: String, val area: String, val at: Long, val text: Stri
 /** Notizen aus den Bereichen, die am PC freigegeben sind. Liegen nur im privaten Speicher der App. */
 object Notes {
     val all = MutableStateFlow<List<Note>>(emptyList())
+    val pinned = MutableStateFlow<Set<String>>(emptySet())
+    private const val PINNED_KEY = "pinned_notes"
     private fun file(c: Context) = File(c.filesDir, "notizen.json")
 
-    fun load(c: Context) { all.value = runCatching { parse(file(c).readText()) }.getOrDefault(emptyList()) }
+    fun load(c: Context) {
+        all.value = runCatching { parse(file(c).readText()) }.getOrDefault(emptyList())
+        pinned.value = Store.prefs(c).getStringSet(PINNED_KEY, emptySet())?.toSet() ?: emptySet()
+    }
+
+    /** Pinnt eine Notiz oben an oder löst sie wieder; Rückgabe: ist jetzt gepinnt */
+    @Synchronized
+    fun togglePin(c: Context, path: String): Boolean {
+        val current = Store.prefs(c).getStringSet(PINNED_KEY, emptySet())?.toMutableSet() ?: mutableSetOf()
+        val nowPinned = if (path in current) { current.remove(path); false } else { current.add(path); true }
+        Store.prefs(c).edit().putStringSet(PINNED_KEY, current.toSet()).commit()
+        pinned.value = current.toSet()
+        return nowPinned
+    }
+
+    fun clearPins(c: Context) {
+        Store.prefs(c).edit().remove(PINNED_KEY).commit()
+        pinned.value = emptySet()
+    }
 
     /** Leere Liste heißt: am PC abgeschaltet, dann verschwindet auch hier alles */
     fun save(c: Context, json: String) {
@@ -157,7 +177,7 @@ private fun styled(t: String, has: (String) -> Boolean, open: (String) -> Unit):
 }
 
 @Composable
-fun NoteList(notes: List<Note>, d: LocalDate, open: (Note) -> Unit) = Column {
+fun NoteList(notes: List<Note>, d: LocalDate, pinned: Set<String> = emptySet(), onTogglePin: ((String) -> Unit)? = null, open: (Note) -> Unit) = Column {
     var q by rememberSaveable { mutableStateOf("") }
     var area by rememberSaveable { mutableStateOf("") }
     Column(Modifier.padding(horizontal = 20.dp)) {
@@ -176,17 +196,28 @@ fun NoteList(notes: List<Note>, d: LocalDate, open: (Note) -> Unit) = Column {
         Chip("Zuletzt", area.isEmpty()) { area = "" }
         for ((n, l) in areas) Chip("$n  ${l.size}", area == n) { area = if (area == n) "" else n }
     }
-    val list = if (area.isEmpty()) notes.sortedByDescending { it.at }.take(25) else notes.filter { it.area == area }.sortedBy { it.title.lowercase(Locale.GERMAN) }
-    for (n in list) Line(n.title, sub = if (area.isEmpty()) n.area else null, right = day(n)) { open(n) }
+    val pinnedList = if (area.isEmpty()) notes.filter { it.path in pinned }.sortedBy { it.title.lowercase(Locale.GERMAN) } else emptyList()
+    if (pinnedList.isNotEmpty()) {
+        Head("Gepinnt")
+        for (n in pinnedList) Line(n.title, sub = n.area, right = day(n), dot = Glut, onLong = onTogglePin?.let { fn -> { fn(n.path) } }) { open(n) }
+        Head("Zuletzt")
+    }
+    val list = if (area.isEmpty()) notes.filter { it.path !in pinned }.sortedByDescending { it.at }.take(25) else notes.filter { it.area == area }.sortedBy { it.title.lowercase(Locale.GERMAN) }
+    for (n in list) Line(n.title, sub = if (area.isEmpty()) n.area else null, right = day(n), dot = if (n.path in pinned) Glut else null, onLong = onTogglePin?.let { fn -> { fn(n.path) } }) { open(n) }
 }
 
 @Composable
-fun Reader(n: Note, all: List<Note>, tasks: List<Task>, tick: (Task) -> Unit, go: (Note) -> Unit, add: () -> Unit, back: () -> Unit) {
+fun Reader(n: Note, all: List<Note>, tasks: List<Task>, tick: (Task) -> Unit, go: (Note) -> Unit, add: () -> Unit, back: () -> Unit, pinned: Boolean = false, onTogglePin: (() -> Unit)? = null) {
     BackHandler(onBack = back)
     val find = { t: String -> all.find { it.title.equals(t.trim().substringAfterLast('/'), true) } }
     val list = remember(n.text) { blocks(n.text).let { b -> if (b.firstOrNull()?.let { it.kind == 'h' && plain(it.text) == n.title } == true) b.drop(1) else b } }
     Column(Modifier.fillMaxSize().background(Raum).statusBarsPadding()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) { Round(Ico.BACK, "Zurück", color = Weiss, on = back); Box(Modifier.weight(1f)); Soft("Ergänzen", add) }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Round(Ico.BACK, "Zurück", color = Weiss, on = back)
+            Box(Modifier.weight(1f))
+            if (onTogglePin != null) Soft(if (pinned) "Lösen" else "Pinnen", onTogglePin)
+            Soft("Ergänzen", add)
+        }
         SelectionContainer {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp, 0.dp, 20.dp, 64.dp)) {
                 item { Column(Modifier.padding(bottom = 12.dp)) { Title(n.title); Small(n.area) } }

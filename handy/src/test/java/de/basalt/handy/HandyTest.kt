@@ -360,6 +360,45 @@ class HandyTest {
         ui.onNodeWithContentDescription("Trockenanzug flicken").performClick()
         ui.runOnIdle { assertEquals("Trockenanzug flicken", sent!!.getString("aufgabe")) }
     }
+    @Test fun pinned_notes_persist_and_show_at_top_of_notes_tab() {
+        Notes.clearPins(c)
+        assertTrue(Notes.togglePin(c, notes[0].path))
+        assertEquals(setOf(notes[0].path), Notes.pinned.value)
+        // Überlebt Neustart (Reload aus SharedPreferences)
+        Notes.pinned.value = emptySet()
+        Notes.load(c)
+        assertEquals(setOf(notes[0].path), Notes.pinned.value)
+        assertTrue(!Notes.togglePin(c, notes[0].path))
+        assertTrue(Notes.pinned.value.isEmpty())
+
+        // UI: im Reader pinnen, dann erscheint „Gepinnt“ in der Notizliste
+        full()
+        val pinnedState = androidx.compose.runtime.mutableStateOf(emptySet<String>())
+        ui.setContent {
+            Look {
+                Screen(
+                    Store.model.value,
+                    Actions(pinNote = { p -> pinnedState.value = if (p in pinnedState.value) pinnedState.value - p else pinnedState.value + p }),
+                    now,
+                    4,
+                    notes = notes,
+                    reading = notes[0].path,
+                    pinned = pinnedState.value,
+                )
+            }
+        }
+        ui.waitForIdle()
+        ui.onNodeWithText("Pinnen").performClick()
+        ui.waitForIdle()
+        ui.onNodeWithText("Lösen").assertExists()
+        assertEquals(setOf(notes[0].path), pinnedState.value)
+
+        // Zurück in die Notizliste: „Gepinnt“-Abschnitt sichtbar
+        ui.onNodeWithContentDescription("Zurück").performClick()
+        ui.waitForIdle()
+        ui.onNodeWithText("Gepinnt").assertExists()
+        ui.onNodeWithText("Boot & Verein").assertExists()
+    }
     @Test fun lifts_from_text() {
         fun e(k: Long, t: String) = Entry(d.minusDays(k), "18:00", Kind.TRAINING, t)
         val log = listOf(e(9, "Bankdrücken 80 kg 3x5"), e(5, "Kreuzheben: 120kg 5x3"), e(2, "bankdrücken 82,5 kg 3x5"), e(1, "Legday 60 min"), e(1, "72 kg"), Entry(d, "1", Kind.NOTIZ, "Koffer 20 kg"))

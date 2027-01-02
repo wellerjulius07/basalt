@@ -119,8 +119,9 @@ object Store {
 
     @Synchronized
     fun disconnect(c: Context) {
-        prefs(c).edit(commit = true) { listOf("link", "stand", "nr", "error", "nnr", "ops", "neu", "summe", "geschaut").forEach(::remove) }
+        prefs(c).edit(commit = true) { listOf("link", "stand", "nr", "error", "nnr", "ops", "neu", "summe", "geschaut", "pinned_notes").forEach(::remove) }
         Notes.save(c, "[]")
+        Notes.clearPins(c)
         refresh(c)
     }
 
