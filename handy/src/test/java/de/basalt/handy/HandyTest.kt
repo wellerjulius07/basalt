@@ -225,6 +225,28 @@ class HandyTest {
         assertEquals("in 2 Stunden", Words.until(base.plusMinutes(120), base))
         assertEquals("seit 20 Minuten", Words.until(base.minusMinutes(20), base))
         assertEquals("seit 2 Stunden", Words.until(base.minusMinutes(120), base))
+        // Englische relative Zeitangaben (Zukunft & Vergangenheit)
+        for ((t, want) in listOf(
+            "today call Alex" to "01-06 - call Alex",
+            "tomorrow buy tires" to "01-07 - buy tires",
+            "buy tires tomorrow" to "01-07 - buy tires",
+            "in 3 days dentist" to "01-09 - dentist",
+            "in 1 day check mail" to "01-07 - check mail",
+            "next week oil change" to "01-11 - oil change",
+            "next friday send report" to "01-08 - send report",
+            "on monday gym" to "01-11 - gym",
+            "bread for tomorrow" to "- - bread for tomorrow",
+            "tomorrow" to "- - tomorrow",
+        )) assertEquals(want, f(t))
+        for ((t, want) in listOf(
+            "yesterday at 18:00 legday" to "01-05 18:00 legday",
+            "legday 60 min yesterday" to "01-05 - legday 60 min",
+            "3 days ago 5k run" to "01-03 - 5k run",
+            "1 day ago swim" to "01-05 - swim",
+            "last week climbed" to "12-30 - climbed",
+            "last monday swim" to "01-04 - swim",
+            "lecture at 9" to "- 09:00 lecture",
+        )) assertEquals(want, f(t, true))
     }
 
     @Test fun counts_honestly() {
