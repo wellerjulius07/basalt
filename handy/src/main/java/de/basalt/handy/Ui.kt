@@ -105,6 +105,7 @@ sealed interface Panel {
     data class Dates(val tasks: List<Task>) : Panel
     data class Rename(val task: Task) : Panel
     data class NewNote(val to: Note? = null) : Panel
+    data class EditNote(val note: Note) : Panel
 }
 
 private val DE = Locale.GERMAN
@@ -151,7 +152,7 @@ fun Screen(m: Model, a: Actions, now: LocalDateTime = LocalDateTime.now(), start
         }
         // ein Knopf für alles, was hineingeht
         Box(Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 16.dp, bottom = 80.dp).size(56.dp).clip(RoundedCornerShape(18.dp)).background(Glut).clickable(role = Role.Button) { panel = when (tab) { 1 -> Panel.Log(Kind.AUFGABE); 4 -> Panel.NewNote(); else -> Panel.Log() } }.semantics { contentDescription = when (tab) { 1 -> "Neue Aufgabe"; 4 -> "Neue Notiz"; else -> "Loggen" } }, Alignment.Center) { Sign(Ico.PLUS, Dunkel, 25.sp) }
-        read.lastOrNull()?.let { p -> notes.find { it.path == p } }?.let { n -> Reader(n, notes, m.tasks, { t -> send(Ops.tick(t, true), "Erledigt: ${t.short}") }, { read = read + it.path }, { panel = Panel.NewNote(n) }) { read = read.dropLast(1) } }
+        read.lastOrNull()?.let { p -> notes.find { it.path == p } }?.let { n -> Reader(n, notes, m.tasks, { t -> send(Ops.tick(t, true), "Erledigt: ${t.short}") }, { read = read + it.path }, { panel = Panel.NewNote(n) }, { panel = Panel.EditNote(n) }) { read = read.dropLast(1) } }
         AnimatedVisibility(snack != null, Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(start = 16.dp, end = 88.dp, bottom = 80.dp), fadeIn(), fadeOut()) {
             val s = snack ?: return@AnimatedVisibility
             Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(18.dp)).background(Feld).padding(start = 16.dp, end = 4.dp).semantics { liveRegion = LiveRegionMode.Polite }, verticalAlignment = Alignment.CenterVertically) {

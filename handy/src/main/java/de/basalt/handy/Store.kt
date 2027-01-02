@@ -92,6 +92,8 @@ object Ops {
     fun rename(t: Task, to: String): JSONObject = JSONObject().put("op", "umbenennen").put("notiz", t.note).put("aufgabe", t.text).put("neu", to.trim())
     fun note(title: String, text: String): JSONObject = JSONObject().put("op", "neu").put("titel", title.trim()).put("text", text.trim())
     fun append(path: String, text: String): JSONObject = JSONObject().put("op", "anhaengen").put("notiz", path).put("text", text.trim())
+    fun sha256(text: String): String = java.security.MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(Locale.ROOT, it) }
+    fun replace(path: String, oldBody: String, newBody: String): JSONObject = JSONObject().put("op", "ersetzen").put("notiz", path).put("basis", sha256(oldBody)).put("text", newBody)
     fun tick(t: Task, on: Boolean): JSONObject = JSONObject().put("op", "haken").put("notiz", t.note).put("text", t.short).put("aufgabe", t.text).put("an", on).put("erstellt", now())
     fun move(t: Task, to: LocalDate?): JSONObject = JSONObject().put("op", "verschieben").put("notiz", t.note).put("aufgabe", t.text).put("auf", to?.toString() ?: "")
     fun delete(e: Entry): JSONObject = JSONObject().put("op", "streichen").put("tag", e.day.toString()).put("zeit", e.time).put("text", e.text).put("art", e.kind?.id ?: "notiz")
@@ -241,7 +243,7 @@ object Store {
                     tasks = tasks.map { if (it === t) it.copy(text = op.getString("neu"), day = f.date, short = f.text) else it }
                     items = items.map { if (it.note == note && it.text == t.short && it.day == t.day) it.copy(text = f.text, day = f.date ?: it.day) else it }
                 }
-                "neu", "anhaengen" -> {}
+                "neu", "anhaengen", "ersetzen" -> {}
                 "streichen", "bessern" -> {
                     val e = log.find { it.op == null && it.day.toString() == op.getString("tag") && it.time == op.getString("zeit") && it.text == text && it.kind == Kind.of(op.text("art")) } ?: continue
                     val n = op.optJSONObject("neu")
@@ -257,7 +259,12 @@ object Store {
                 }
             }
         }
-        val mine = all.associate { it.getString("id") to it.getJSONObject("op").let { o -> o.text("titel") ?: o.text("text")?.ifEmpty { null } ?: o.text("aufgabe") ?: "" } }
+        val mine = all.associate {
+            it.getString("id") to it.getJSONObject("op").let { o ->
+                if (o.text("op") == "ersetzen") o.text("notiz")?.substringAfterLast('/')?.removeSuffix(".md") ?: ""
+                else o.text("titel") ?: o.text("text")?.ifEmpty { null } ?: o.text("aufgabe") ?: ""
+            }
+        }
         val d = LocalDate.now()
         return Model(
             linked = l != null,

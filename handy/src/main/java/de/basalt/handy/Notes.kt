@@ -181,12 +181,12 @@ fun NoteList(notes: List<Note>, d: LocalDate, open: (Note) -> Unit) = Column {
 }
 
 @Composable
-fun Reader(n: Note, all: List<Note>, tasks: List<Task>, tick: (Task) -> Unit, go: (Note) -> Unit, add: () -> Unit, back: () -> Unit) {
+fun Reader(n: Note, all: List<Note>, tasks: List<Task>, tick: (Task) -> Unit, go: (Note) -> Unit, add: () -> Unit, edit: (() -> Unit)? = null, back: () -> Unit) {
     BackHandler(onBack = back)
     val find = { t: String -> all.find { it.title.equals(t.trim().substringAfterLast('/'), true) } }
     val list = remember(n.text) { blocks(n.text).let { b -> if (b.firstOrNull()?.let { it.kind == 'h' && plain(it.text) == n.title } == true) b.drop(1) else b } }
     Column(Modifier.fillMaxSize().background(Raum).statusBarsPadding()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) { Round(Ico.BACK, "Zurück", color = Weiss, on = back); Box(Modifier.weight(1f)); Soft("Ergänzen", add) }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) { Round(Ico.BACK, "Zurück", color = Weiss, on = back); Box(Modifier.weight(1f)); if (edit != null) Soft("Bearbeiten", edit); Soft("Ergänzen", add) }
         SelectionContainer {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp, 0.dp, 20.dp, 64.dp)) {
                 item { Column(Modifier.padding(bottom = 12.dp)) { Title(n.title); Small(n.area) } }
